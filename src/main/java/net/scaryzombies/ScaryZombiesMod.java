@@ -1,57 +1,78 @@
 package net.scaryzombies;
 
-import me.shedaniel.autoconfig.AutoConfig;
-import me.shedaniel.autoconfig.ConfigHolder;
-import me.shedaniel.autoconfig.serializer.JanksonConfigSerializer;
-import me.shedaniel.autoconfig.serializer.Toml4jConfigSerializer;
-import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.item.v1.FabricItemSettings;
-import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
-import net.fabricmc.fabric.api.object.builder.v1.entity.FabricEntityTypeBuilder;
-import net.fabricmc.fabric.mixin.object.builder.SpawnRestrictionAccessor;
-import net.minecraft.entity.EntityDimensions;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.SpawnGroup;
-import net.minecraft.entity.SpawnRestriction;
-import net.minecraft.entity.mob.HostileEntity;
-import net.minecraft.item.ItemGroup;
-import net.minecraft.item.SpawnEggItem;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.registry.Registry;
-import net.minecraft.world.Heightmap;
-import net.scaryzombies.config.ScaryZombiesConfig;
-import net.scaryzombies.entity.mob.ScaryZombie.ScaryZombieEntity;
+import com.mojang.serialization.MapCodec;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.SpawnPlacementTypes;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.neoforge.common.DeferredSpawnEggItem;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.world.BiomeModifier;
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
+import net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredItem;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent;
+import net.scaryzombies.entity.ScaryZombie;
 
-public class ScaryZombiesMod implements ModInitializer {
+@Mod(ScaryZombiesMod.MOD_ID)
+public final class ScaryZombiesMod {
     public static final String MOD_ID = "scaryzombies";
-    public static ScaryZombiesConfig CONFIG = new ScaryZombiesConfig();
-    public static final EntityType<ScaryZombieEntity> SZ_ENTITY = Registry.register(
-            Registry.ENTITY_TYPE, ScaryZombieEntity.SZE_MOB_ID,
-            FabricEntityTypeBuilder.create(SpawnGroup.MONSTER, ScaryZombieEntity::new)
-                    .dimensions(EntityDimensions.fixed(0.6f, 1.95f))
-                    // .trackRangeBlocks()
-                    // .forceTrackedVelocityUpdates(true)
-                    // .trackedUpdateRate(3)
-                    .build()
-    );
 
-    @Override
-    public void onInitialize() {
-        // System.out.println("Initializing ScaryZombies...");
-        //Initializations
-        // Init Cloth Config
-        AutoConfig.register(ScaryZombiesConfig.class, Toml4jConfigSerializer::new);
-        CONFIG = AutoConfig.getConfigHolder(ScaryZombiesConfig.class).getConfig();
+    private static final DeferredRegister<EntityType<?>> ENTITY_TYPES = DeferredRegister.create(Registries.ENTITY_TYPE, MOD_ID);
+    private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MOD_ID);
+    private static final DeferredRegister<MapCodec<? extends BiomeModifier>> BIOME_MODIFIERS =
+            DeferredRegister.create(NeoForgeRegistries.Keys.BIOME_MODIFIER_SERIALIZERS, MOD_ID);
 
-        // Register ScaryZombieEntity
-        FabricDefaultAttributeRegistry.register(SZ_ENTITY, ScaryZombieEntity.createZombieAttributes());
+    public static final DeferredHolder<EntityType<?>, EntityType<ScaryZombie>> SCARY_ZOMBIE = ENTITY_TYPES.register("scary_zombie",
+            () -> EntityType.Builder.of(ScaryZombie::new, MobCategory.MONSTER)
+                    .sized(0.6F, 1.95F)
+                    .eyeHeight(1.74F)
+                    .passengerAttachments(2.0125F)
+                    .ridingOffset(-0.7F)
+                    .clientTrackingRange(8)
+                    .build("scary_zombie"));
 
-        // Register spawn conditions
-        SpawnRestrictionAccessor.callRegister(SZ_ENTITY, SpawnRestriction.Location.ON_GROUND, Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, HostileEntity::canSpawnInDark);
+    public static final DeferredItem<DeferredSpawnEggItem> SPAWN_EGG = ITEMS.register("scary_zombie_spawn_egg",
+            () -> new DeferredSpawnEggItem(SCARY_ZOMBIE, 0x3B4A34, 0x7A1414, new Item.Properties()));
 
-        // Register spawn egg
-        Registry.register(Registry.ITEM, new Identifier("scaryzombies", "scary_zombie_spawn_egg"),
-                new SpawnEggItem(SZ_ENTITY, -1, -1, new FabricItemSettings().group(ItemGroup.MISC)));
+    static {
+        BIOME_MODIFIERS.register("replace_spawns", () -> ReplaceSpawnsBiomeModifier.CODEC);
     }
 
+    public ScaryZombiesMod(IEventBus modBus, ModContainer container) {
+        ENTITY_TYPES.register(modBus);
+        ITEMS.register(modBus);
+        BIOME_MODIFIERS.register(modBus);
+        container.registerConfig(ModConfig.Type.COMMON, ScaryZombiesConfig.SPEC);
+
+        modBus.addListener(EntityAttributeCreationEvent.class,
+                event -> event.put(SCARY_ZOMBIE.get(), ScaryZombie.createAttributes().build()));
+        modBus.addListener(RegisterSpawnPlacementsEvent.class,
+                event -> event.register(SCARY_ZOMBIE.get(), SpawnPlacementTypes.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                        Monster::checkMonsterSpawnRules, RegisterSpawnPlacementsEvent.Operation.REPLACE));
+        modBus.addListener(RegisterDataMapTypesEvent.class, event -> event.register(Noise.LOUDNESS));
+        modBus.addListener(BuildCreativeModeTabContentsEvent.class, event -> {
+            if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
+                event.accept(SPAWN_EGG);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener(Noise::onGameEvent);
+    }
+
+    public static ResourceLocation id(String path) {
+        return ResourceLocation.fromNamespaceAndPath(MOD_ID, path);
+    }
 }

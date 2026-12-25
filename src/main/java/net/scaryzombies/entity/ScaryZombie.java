@@ -1,0 +1,180 @@
+package net.scaryzombies.entity;
+
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.DifficultyInstance;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.SpawnGroupData;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
+import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.npc.AbstractVillager;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ServerLevelAccessor;
+import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.pathfinder.PathType;
+import net.minecraft.world.phys.Vec3;
+import net.scaryzombies.Noise;
+import net.scaryzombies.ScaryZombiesConfig;
+import net.scaryzombies.entity.ai.ChaseGoal;
+import net.scaryzombies.entity.ai.HordeWanderGoal;
+import net.scaryzombies.entity.ai.HuntPlayerGoal;
+import net.scaryzombies.entity.ai.InvestigateGoal;
+import org.jetbrains.annotations.Nullable;
+
+/** A zombie that hunts by sight, sound and smell, and searches for players it has lost. */
+public class ScaryZombie extends Zombie {
+    private static final int ARROW_SLOWNESS_TICKS = 60;
+
+    /** The place this zombie wants to search, or null if it has no clue where a player is. */
+    @Nullable
+    private Vec3 lead;
+
+    public ScaryZombie(EntityType<? extends ScaryZombie> type, Level level) {
+        super(type, level);
+        // Vanilla zombies path around water, which makes any pond a safe spot.
+        setPathfindingMalus(PathType.WATER, 0.0F);
+    }
+
+    public static AttributeSupplier.Builder createAttributes() {
+        return Monster.createMonsterAttributes()
+                .add(Attributes.FOLLOW_RANGE, 35.0)
+                .add(Attributes.MOVEMENT_SPEED, 0.35)
+                .add(Attributes.WATER_MOVEMENT_EFFICIENCY, 0.5)
+                .add(Attributes.ATTACK_DAMAGE, 3.0)
+                .add(Attributes.ARMOR, 2.0)
+                .add(Attributes.MAX_HEALTH, 14.0)
+                // Vanilla reinforcements are plain zombies that appear from nowhere. Scary zombies call real ones instead.
+                .add(Attributes.SPAWN_REINFORCEMENTS_CHANCE, 0.0);
+    }
+
+    @Override
+    protected void registerGoals() {
+        goalSelector.addGoal(0, new FloatGoal(this));
+        goalSelector.addGoal(2, new ChaseGoal(this, ScaryZombiesConfig.CHASE_SPEED.get()));
+        goalSelector.addGoal(5, new InvestigateGoal(this, ScaryZombiesConfig.SEARCH_SPEED.get(), ScaryZombiesConfig.WANDER_SPEED.get()));
+        goalSelector.addGoal(7, new HordeWanderGoal(this, ScaryZombiesConfig.WANDER_SPEED.get()));
+        goalSelector.addGoal(8, new RandomLookAroundGoal(this));
+
+        // Player attacks are left out: they give the zombie a lead (see onHurt), not perfect knowledge of the attacker.
+        targetSelector.addGoal(1, new HurtByTargetGoal(this, Player.class));
+        targetSelector.addGoal(2, new HuntPlayerGoal(this));
+        targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, AbstractVillager.class, false));
+    }
+
+    /** Sends the zombie to search a position. Ignored while it is already attacking something. */
+    public void investigate(Vec3 position) {
+        if (getTarget() == null) {
+            lead = position;
+        }
+    }
+
+    @Nullable
+    public Vec3 getLead() {
+        return lead;
+    }
+
+    public void forgetLead() {
+        lead = null;
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        boolean hurt = super.hurt(source, amount);
+        if (hurt && level() instanceof ServerLevel level) {
+            onHurt(level, source);
+        }
+        return hurt;
+    }
+
+    private void onHurt(ServerLevel level, DamageSource source) {
+        if (source.getDirectEntity() instanceof AbstractArrow) {
+            addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, ARROW_SLOWNESS_TICKS, 1));
+        }
+        if (source.getEntity() instanceof Player player && canAttack(player)) {
+            investigate(player.position());
+            Noise.alert(level, position(), Noise.range(GameEvent.ENTITY_DAMAGE), player.position());
+        }
+    }
+
+    /** Fire does nothing, but lava still kills. */
+    @Override
+    public boolean isInvulnerableTo(DamageSource source) {
+        return super.isInvulnerableTo(source) || source.is(DamageTypeTags.IS_FIRE) && !source.is(DamageTypes.LAVA);
+    }
+
+    @Override
+    public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty, MobSpawnType spawnType, @Nullable SpawnGroupData groupData) {
+        return super.finalizeSpawn(level, difficulty, spawnType, new ZombieGroupData(false, false));
+    }
+
+    /** Skips vanilla's random "leader" bonuses, which can more than double the follow range and so break stealth. */
+    @Override
+    protected void handleAttributes(float difficulty) {
+    }
+
+    @Override
+    public boolean isBaby() {
+        return false;
+    }
+
+    @Override
+    protected boolean supportsBreakDoorGoal() {
+        return false;
+    }
+
+    @Override
+    protected boolean convertsInWater() {
+        return false;
+    }
+
+    @Override
+    protected boolean isSunSensitive() {
+        return false;
+    }
+
+    @Override
+    public boolean canPickUpLoot() {
+        return false;
+    }
+
+    @Override
+    protected ItemStack getSkull() {
+        return ItemStack.EMPTY;
+    }
+
+    @Override
+    protected SoundEvent getAmbientSound() {
+        return SoundEvents.HUSK_AMBIENT;
+    }
+
+    @Override
+    protected SoundEvent getHurtSound(DamageSource source) {
+        return SoundEvents.HUSK_HURT;
+    }
+
+    @Override
+    protected SoundEvent getDeathSound() {
+        return SoundEvents.HUSK_DEATH;
+    }
+
+    @Override
+    protected SoundEvent getStepSound() {
+        return SoundEvents.HUSK_STEP;
+    }
+}

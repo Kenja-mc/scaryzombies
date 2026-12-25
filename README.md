@@ -1,22 +1,69 @@
-# scaryzombies
-A simple Fabric mod that aims to make zombies scarier. Inspired by Shotbow's MineZ plugin.
-I'm making this mod for my custom modpack.
+# ScaryZombies
 
-## Version:
-- Java 17
-- Minecraft 1.18.1
-- Fabric Mod Loader 0.12.10
+Fast zombies that hunt by sight, sound and smell, and roam in hordes. Inspired by Shotbow's MineZ, and made for the
+[Shattered Stars](https://github.com/Kenja-mc/shattered_stars) modpack.
 
-**This mod is currently in pre-alpha, and is not survival-ready.**
+Runs on NeoForge for Minecraft 1.21.1. It must be installed on both the server and the client.
 
-## Planned:
-- Add config file
-- Add textures
-- Upload on CurseForge and Modrinth
-- Balance speed, damage, and TTK of zombies
-- Improve zombie behavior and pathfinding
-  - Change player detection (crouching and crawling players are not detected)
-  - Improve zombie "charge state" (moves faster when detecting a player)
-  - Calls nearby zombies to swarm
-  - Implement 1.18 Sculk methods to have zombies detect "noise"
-- Zombie Variants (Maybe)
+## What the zombies do
+
+- **See:** sprinting makes you visible from much farther away. Sneaking, crawling, standing still, night and a worn zombie head hide you. Glass does not.
+- **Hear:** sprinting, jumping, fighting, digging, doors, snowballs and explosions draw them in. Walking and sneaking are silent.
+- **Smell:** very close zombies find you through walls.
+- **Search:** if you break line of sight, they run to where they last saw you, search the area, then give up.
+- **Call:** a zombie that spots you alerts the ones around it.
+- **Roam:** idle zombies gather and wander as a group.
+- **Chase:** they are slightly slower than a sprinting player, and they swim.
+- **Arrows** slow them for 3 seconds, but the horde comes to where you shot from.
+
+They ignore fire and sunlight, but not lava. They replace vanilla zombies in natural spawns. Spawners and structures are unchanged.
+
+## Settings
+
+| To change | Edit |
+|---|---|
+| Sight, smell, memory, horde and speed | `config/scaryzombies-common.toml`, or Mods > ScaryZombies > Config in game |
+| How far each noise carries | Data map [`scaryzombies:loudness`](src/main/resources/data/scaryzombies/data_maps/game_event/loudness.json), from a datapack |
+| Natural spawns | Biome modifier [`scaryzombies:replace_zombies`](src/main/resources/data/scaryzombies/neoforge/biome_modifier/replace_zombies.json). Override it with `{"type": "neoforge:none"}` to keep vanilla zombies |
+
+## Development
+
+Needs Java 21.
+
+```bash
+./gradlew build               # jar in build/libs
+./gradlew runGameTestServer   # in-game AI tests
+./gradlew runClient
+```
+
+### End-to-end tests
+
+`e2e/` plays the released jar in two containers: a dedicated server, and a real client driven by key and mouse input.
+Results, screenshots and a recording land in `e2e/out`. The first run downloads Minecraft.
+
+```bash
+./gradlew build && cd e2e
+docker compose run --build --rm client                                            # every scenario
+docker compose run --rm client python3 -u /e2e/e2e.py glass_does_not_hide_you     # one scenario
+docker compose down -v                                                            # do this after every new build
+```
+
+To test inside a packwiz pack that has an installed server in `run/server`, set these first:
+
+| Variable | Meaning |
+|---|---|
+| `PACK` | Path to the pack |
+| `ARENA_Y` | Height for a test platform, such as `200`. Needed when the world is not flat |
+| `ADD_MODS`, `SKIP_MODS` | Jar name patterns to copy from the server to the client, or to leave out of the client |
+
+### Porting to 26.1.2
+
+A trial compile against NeoForge 26.1.2.130 showed what has to change:
+
+- **Package and class renames:** `ResourceLocation`, `Zombie`, `AbstractVillager`, `AbstractArrow`, `MobSpawnType`, `MOVEMENT_SLOWDOWN`.
+- **`entity/ai`:** only `Level.isNight()`.
+- **`ScaryZombie`:** the `hurt`, `isInvulnerableTo`, `handleAttributes`, `supportsBreakDoorGoal` and `getSkull` overrides.
+- **`ScaryZombiesMod`:** entity type and spawn egg registration.
+- **`ReplaceSpawnsBiomeModifier`:** the spawner list type.
+- **`ScaryZombieRenderer`:** render states.
+- **Game tests:** registration. The annotations are gone since 1.21.5.

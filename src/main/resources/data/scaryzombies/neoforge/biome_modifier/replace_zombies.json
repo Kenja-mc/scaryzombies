@@ -1,0 +1,5 @@
+{
+  "type": "scaryzombies:replace_spawns",
+  "replace": "minecraft:zombie",
+  "with": "scaryzombies:scary_zombie"
+}

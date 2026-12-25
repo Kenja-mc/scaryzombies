@@ -1,0 +1,19 @@
+{
+  "values": {
+    "minecraft:explode": 64,
+    "minecraft:instrument_play": 48,
+    "minecraft:note_block_play": 24,
+    "minecraft:prime_fuse": 16,
+    "minecraft:entity_damage": 16,
+    "minecraft:projectile_land": 16,
+    "minecraft:block_destroy": 12,
+    "minecraft:hit_ground": 12,
+    "minecraft:step": 10,
+    "minecraft:projectile_shoot": 8,
+    "minecraft:block_place": 8,
+    "minecraft:block_open": 8,
+    "minecraft:block_close": 8,
+    "minecraft:container_open": 6,
+    "minecraft:container_close": 6
+  }
+}
