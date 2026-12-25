@@ -18,6 +18,7 @@ from pathlib import Path
 GAME = Path("/tmp/game")
 OUT = Path("/out")
 LOG = OUT / "client.log"
+PACK = Path("/pack/pack.toml")
 # Height the player stands at. The default fits a flat world. In any other world, set ARENA_Y to build a platform there.
 GROUND = int(os.environ.get("ARENA_Y") or -60)
 ZOMBIE = "scaryzombies:scary_zombie"
@@ -74,10 +75,11 @@ class Client:
         self.process = None
 
     def start(self, with_mod=True):
-        jar = GAME / "mods" / "scaryzombies.jar"
-        jar.unlink(missing_ok=True)
+        for jar in (GAME / "mods").glob("scaryzombies*.jar"):
+            jar.unlink()
         if with_mod:
-            shutil.copy(next(Path("/jar").glob("*.jar")), jar)
+            source = PACK.parent / "mods" if PACK.exists() else Path("/jar")
+            shutil.copy(next(source.glob("scaryzombies*.jar")), GAME / "mods")
         self.log = open(LOG, "w")
         self.process = subprocess.Popen(
             ["portablemc", "--main-dir", "/opt/client", "--work-dir", str(GAME), "start", "--jvm", shutil.which("java"),
@@ -562,17 +564,8 @@ def client_without_the_mod_is_refused():
 
 def prepare_client():
     (GAME / "mods").mkdir(parents=True, exist_ok=True)
-    if Path("/pack/pack.toml").exists():
-        shutil.copy("/pack/run/server/packwiz-installer-bootstrap.jar", "/tmp/bootstrap.jar")
-        subprocess.run(["java", "-jar", "/tmp/bootstrap.jar", "-g", "-s", "client", "/pack/pack.toml"], cwd=GAME, check=True)
-        for pattern in os.environ.get("ADD_MODS", "").split():
-            for jar in Path("/pack/run/server/mods").glob(pattern):
-                print(f"added from the server: {jar.name}")
-                shutil.copy(jar, GAME / "mods")
-        for pattern in os.environ.get("SKIP_MODS", "").split():
-            for jar in (GAME / "mods").glob(pattern):
-                print(f"left out: {jar.name}")
-                jar.unlink()
+    if PACK.exists():
+        subprocess.run(["java", "-jar", "/opt/packwiz-installer.jar", "-g", "-s", "client", str(PACK)], cwd=GAME, check=True)
     (GAME / "options.txt").write_text("\n".join([
         "version:3955", "onboardAccessibility:false", "skipMultiplayerWarning:true", "joinedFirstServer:true", "tutorialStep:none",
         "pauseOnLostFocus:false", "narrator:0", "soundCategory_master:0.0", "renderDistance:8", "simulationDistance:8", "maxFps:30",
@@ -621,6 +614,10 @@ def main():
     recorder.communicate(b"q")
     client.stop()
     (OUT / "results.json").write_text(json.dumps(results, indent=2))
+    # The container runs as root. Hand the results to whoever owns the project.
+    owner = OUT.stat()
+    for file in OUT.iterdir():
+        os.chown(file, owner.st_uid, owner.st_gid)
     failed = [r for r in results if r["outcome"] != "PASS"]
     print(f"{len(results) - len(failed)} of {len(results)} scenarios passed")
     sys.exit(bool(failed))

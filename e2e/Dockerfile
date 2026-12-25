@@ -7,6 +7,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ARG NEO_VERSION
 ENV NEO_VERSION=${NEO_VERSION}
 ADD https://maven.neoforged.net/releases/net/neoforged/neoforge/${NEO_VERSION}/neoforge-${NEO_VERSION}-installer.jar /opt/installer.jar
+ADD https://github.com/packwiz/packwiz-installer-bootstrap/releases/download/v0.0.3/packwiz-installer-bootstrap.jar /opt/packwiz-installer.jar
 RUN java -jar /opt/installer.jar --installServer /opt/server >/dev/null && rm -f /opt/server/*.log
 RUN portablemc --main-dir /opt/client start --dry --jvm "$(command -v java)" neoforge:${NEO_VERSION}
 COPY server.sh e2e.py /e2e/

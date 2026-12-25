@@ -3,10 +3,11 @@
 set -e
 mkdir -p /srv/mc && cd /srv/mc
 cp -r /opt/server/. .
-if [ -d /pack/run/server/mods ]; then
-    (cd /pack/run/server && tar c --exclude=./world --exclude=./logs --exclude=./crash-reports .) | tar x
+if [ -f /pack/pack.toml ]; then
+    java -jar /opt/packwiz-installer.jar -g -s server /pack/pack.toml
+else
+    mkdir -p mods && cp /jar/*.jar mods/
 fi
-mkdir -p mods && cp /jar/*.jar mods/
 echo eula=true > eula.txt
 echo "-Xmx5G" > user_jvm_args.txt
 cat > server.properties <<EOF

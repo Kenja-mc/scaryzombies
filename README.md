@@ -48,13 +48,12 @@ docker compose run --rm client python3 -u /e2e/e2e.py glass_does_not_hide_you   
 docker compose down -v                                                            # do this after every new build
 ```
 
-To test inside a packwiz pack that has an installed server in `run/server`, set these first:
+To test inside a packwiz pack, set these first. Server and client are then installed from the pack, which must include ScaryZombies.
 
 | Variable | Meaning |
 |---|---|
 | `PACK` | Path to the pack |
 | `ARENA_Y` | Height for a test platform, such as `200`. Needed when the world is not flat |
-| `ADD_MODS`, `SKIP_MODS` | Jar name patterns to copy from the server to the client, or to leave out of the client |
 
 ### Porting to 26.1.2
 

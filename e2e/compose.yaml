@@ -18,9 +18,6 @@ services:
     command: python3 -u /e2e/e2e.py
     environment:
       ARENA_Y: ${ARENA_Y:-}
-      # Work around client-side gaps in a pack: jar name patterns to copy from its server, and to leave out.
-      ADD_MODS: ${ADD_MODS:-}
-      SKIP_MODS: ${SKIP_MODS:-}
     volumes:
       - ../build/libs:/jar:ro
       - ${PACK:-no-pack}:/pack:ro
