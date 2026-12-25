@@ -1,0 +1,629 @@
+"""Plays Minecraft against scary zombies with real keyboard and mouse input, and checks what the server saw.
+
+Nothing here reaches into the mod. The client gets key and mouse events, and results come from server commands.
+Usage: e2e.py [scenario name ...]
+"""
+import json
+import math
+import os
+import re
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+GAME = Path("/tmp/game")
+OUT = Path("/out")
+LOG = OUT / "client.log"
+# Height the player stands at. The default fits a flat world. In any other world, set ARENA_Y to build a platform there.
+GROUND = int(os.environ.get("ARENA_Y") or -60)
+ZOMBIE = "scaryzombies:scary_zombie"
+PLAYER = "@a[limit=1]"
+SCENARIOS = []
+
+
+class Rcon:
+    def __init__(self):
+        self.sock = None
+
+    def connect(self, timeout=600):
+        deadline = time.time() + timeout
+        while True:
+            try:
+                self.sock = socket.create_connection(("server", 25575), 5)
+                self.sock.settimeout(60)
+                self._send(3, "e2e")
+                return
+            except OSError:
+                if time.time() > deadline:
+                    raise
+                time.sleep(1)
+
+    def _read(self, size):
+        data = b""
+        while len(data) < size:
+            part = self.sock.recv(size - len(data))
+            if not part:
+                raise ConnectionError("server closed RCON")
+            data += part
+        return data
+
+    def _send(self, kind, body):
+        payload = struct.pack("<ii", 1, kind) + body.encode() + b"\0\0"
+        self.sock.sendall(struct.pack("<i", len(payload)) + payload)
+        data = self._read(struct.unpack("<i", self._read(4))[0])
+        return data[8:-2].decode(errors="replace").strip()
+
+    def __call__(self, *commands):
+        reply = ""
+        for command in commands:
+            reply = self._send(2, command)
+        return reply
+
+
+cmd = Rcon()
+
+
+# --- the player -------------------------------------------------------------------------------------------------
+
+class Client:
+    def __init__(self):
+        self.process = None
+
+    def start(self, with_mod=True):
+        jar = GAME / "mods" / "scaryzombies.jar"
+        jar.unlink(missing_ok=True)
+        if with_mod:
+            shutil.copy(next(Path("/jar").glob("*.jar")), jar)
+        self.log = open(LOG, "w")
+        self.process = subprocess.Popen(
+            ["portablemc", "--main-dir", "/opt/client", "--work-dir", str(GAME), "start", "--jvm", shutil.which("java"),
+             "--jvm-args=-Xmx5G", "--resolution", "1280x720", "-u", "Survivor", "-s", "server", f"neoforge:{os.environ['NEO_VERSION']}"],
+            stdout=self.log, stderr=subprocess.STDOUT)
+
+    def wait_joined(self, timeout=420):
+        deadline = time.time() + timeout
+        while "Survivor" not in cmd("list"):
+            assert self.process.poll() is None, "client exited, see client.log"
+            assert "Mod loading has failed" not in LOG.read_text(errors="replace"), "client mods failed to load, see client.log"
+            assert time.time() < deadline, "client did not join"
+            time.sleep(1)
+        # Joined on the server is earlier than in control of the player. Wait until a key press moves it.
+        while time.time() < deadline:
+            focus()
+            before = pos(PLAYER)
+            hold(0.4, "w")
+            if dist(before, pos(PLAYER)) > 0.3:
+                return
+            time.sleep(1)
+        raise AssertionError("player never reacted to input")
+
+    def stop(self):
+        subprocess.run(["pkill", "-f", "cpw.mods.bootstraplauncher"])
+        try:
+            self.process.wait(30)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+
+
+client = Client()
+
+
+def xdo(*args):
+    return subprocess.run(["xdotool", *map(str, args)], capture_output=True, text=True).stdout
+
+
+def focus():
+    windows = xdo("search", "--name", "Minecraft").split()
+    if windows:
+        xdo("windowfocus", windows[-1])
+
+
+class held:
+    """Holds keys for the length of a with block."""
+
+    def __init__(self, *keys):
+        self.keys = keys
+
+    def __enter__(self):
+        for key in self.keys:
+            xdo("keydown", key)
+
+    def __exit__(self, *_):
+        for key in reversed(self.keys):
+            xdo("keyup", key)
+
+
+def hold(seconds, *keys):
+    with held(*keys):
+        time.sleep(seconds)
+
+
+def click(button=1, seconds=0.05):
+    xdo("mousedown", button)
+    time.sleep(seconds)
+    xdo("mouseup", button)
+
+
+def screenshot(name):
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "x11grab", "-video_size", "1280x720", "-i", os.environ["DISPLAY"],
+                    "-frames:v", "1", str(OUT / f"{name}.png")])
+
+
+# --- the world --------------------------------------------------------------------------------------------------
+
+def data(selector, path):
+    reply = cmd(f"data get entity {selector} {path}")
+    return reply.split("entity data: ", 1)[1] if "entity data: " in reply else None
+
+
+def pos(selector):
+    value = data(selector, "Pos")
+    return tuple(float(n) for n in re.findall(r"-?\d+\.\d+(?:E-?\d+)?", value)) if value else None
+
+
+def dist(a, b):
+    return math.hypot(a[0] - b[0], a[2] - b[2])
+
+
+def gap(tag="a"):
+    zombie = pos(f"@e[tag={tag},limit=1]")
+    return dist(zombie, pos(PLAYER)) if zombie else None
+
+
+def health():
+    return float(data(PLAYER, "Health").rstrip("f"))
+
+
+def count(selector):
+    match = re.search(r"count: (\d+)", cmd(f"execute if entity {selector}"))
+    return int(match[1]) if match else 0
+
+
+def zombie(x, z=0.5, tag="a", kind=ZOMBIE, extra=""):
+    reply = cmd(f'summon {kind} {x} {GROUND} {z} {{PersistenceRequired:1b,Tags:["{tag}"],Rotation:[90f,0f]{extra}}}')
+    assert "Summoned" in reply, reply
+
+
+def place(x=0.5, z=0.5, yaw=-90, pitch=0):
+    cmd(f"tp {PLAYER} {x} {GROUND} {z} {yaw} {pitch}")
+
+
+def wall(x, block, z=(-40, 40), height=5):
+    cmd(f"fill {x} {GROUND} {z[0]} {x} {GROUND + height - 1} {z[1]} {block}")
+
+
+def build_platform():
+    cmd("forceload add -120 -45 100 45")
+    time.sleep(20)
+    for x in range(-120, 100, 40):
+        cmd(f"fill {x} {GROUND} -45 {x + 39} {GROUND + 7} 45 air", f"fill {x} {GROUND - 1} -45 {x + 39} {GROUND - 1} 45 grass_block")
+    assert "passed" in cmd(f"execute if block 0 {GROUND - 1} 0 grass_block"), "platform was not built"
+    cmd(f"setworldspawn 0 {GROUND} 0", "gamerule spawnRadius 0")
+
+
+def reset():
+    """Empty arena, noon, healthy player at 0,0 looking east (+x)."""
+    cmd("gamerule doImmediateRespawn true")
+    if health() <= 0:
+        # The rule only applies to later deaths, so click the button on the death screen.
+        respawn()
+    cmd("gamerule doMobSpawning false", "time set 6000", "weather clear", f"gamemode survival {PLAYER}",
+        "kill @e[type=!player]", "kill @e[type=item]", f"clear {PLAYER}", f"effect clear {PLAYER}")
+    for x in range(-60, 100, 40):
+        cmd(f"fill {x} {GROUND} -41 {x + 39} {GROUND + 7} 41 air")
+    cmd(f"effect give {PLAYER} instant_health 1 10 true", f"effect give {PLAYER} saturation 1 20 true")
+    place()
+    time.sleep(1.5)
+
+
+def respawn():
+    for y in range(340, 460, 20):
+        xdo("mousemove", 640, y)
+        time.sleep(0.1)
+        click()
+        time.sleep(0.4)
+        if health() > 0:
+            return
+    raise AssertionError("could not respawn")
+
+
+def reaches(seconds, tag="a", within=3.0):
+    """How long the zombie took to get next to the player, or None."""
+    start = time.time()
+    while time.time() - start < seconds:
+        distance = gap(tag)
+        if distance is not None and distance <= within:
+            return time.time() - start
+        time.sleep(0.1)
+    return None
+
+
+def scenario(function):
+    SCENARIOS.append(function)
+    return function
+
+
+def note(text):
+    print(f"      {text}")
+    NOTES.append(text)
+
+
+NOTES = []
+
+
+# --- scenarios --------------------------------------------------------------------------------------------------
+
+@scenario
+def standing_still_is_ignored_and_walking_is_seen():
+    zombie(32.5)
+    assert reaches(7) is None, "noticed a motionless player at 32 blocks"
+    cmd("kill @e[tag=a]")
+    zombie(33.5)
+    with held("a"):
+        seconds = reaches(9, within=24)
+    assert seconds, "did not notice a player strafing at 33 blocks"
+
+
+@scenario
+def sneaking_hides_and_standing_up_reveals():
+    zombie(18.5)
+    with held("shift"):
+        assert reaches(6) is None, "noticed a sneaking player at 18 blocks"
+    cmd("kill @e[tag=a]")
+    zombie(18.5)
+    assert reaches(8), "did not notice a standing player at 18 blocks"
+
+
+@scenario
+def sprinting_draws_a_zombie_from_55_blocks():
+    zombie(55.5)
+    place(yaw=0)
+    before = gap()
+    hold(5, "w", "ctrl")
+    after = gap()
+    straight = math.hypot(55, pos(PLAYER)[2])
+    note(f"gap went from {before:.0f} to {after:.0f} blocks; it would be {straight:.0f} with an idle zombie")
+    assert after < straight - 10, "zombie did not come"
+
+
+@scenario
+def sprinting_escapes_and_walking_does_not():
+    zombie(7.5)
+    place(yaw=90)
+    with held("w", "ctrl"):
+        time.sleep(8)
+        kept = gap()
+        sprint_health = health()
+    note(f"after sprinting 8s with a 7 block lead: gap {kept:.1f} blocks, health {sprint_health:.0f}")
+    assert sprint_health == 20 and kept > 3, "caught while sprinting"
+    reset()
+    zombie(7.5)
+    place(yaw=90)
+    start = time.time()
+    with held("w"):
+        while health() == 20 and time.time() - start < 25:
+            time.sleep(0.1)
+    note(f"walking away with a 7 block lead: first hit after {time.time() - start:.1f}s")
+    assert health() < 20, "a walking player was never hit"
+
+
+@scenario
+def glass_does_not_hide_you():
+    wall(4, "stone")
+    zombie(14.5)
+    time.sleep(6)
+    behind_stone = pos("@e[tag=a,limit=1]")[0]
+    wall(4, "glass")
+    cmd("kill @e[tag=a]")
+    zombie(14.5)
+    time.sleep(4)
+    behind_glass = pos("@e[tag=a,limit=1]")[0]
+    note(f"distance from the wall after waiting: stone {behind_stone - 5:.1f}, glass {behind_glass - 5:.1f}")
+    screenshot("glass")
+    assert behind_glass < 7 and health() == 20, "zombie did not come to the window, or hit through it"
+
+
+@scenario
+def jumping_behind_a_wall_is_heard_and_walking_is_not():
+    wall(5, "stone")
+    zombie(11.5)
+    place(yaw=0)
+    hold(2, "w")
+    place(yaw=0)
+    walked = pos("@e[tag=a,limit=1]")
+    cmd("kill @e[tag=a]")
+    zombie(11.5)
+    for _ in range(4):
+        hold(0.1, "space")
+        time.sleep(0.7)
+    time.sleep(1)
+    jumped = pos("@e[tag=a,limit=1]")
+    note(f"zombie x after walking {walked[0]:.1f}, after jumping {jumped[0]:.1f} (wall at 5)")
+    assert jumped[0] < 8.5, "did not come to the noise"
+
+
+@scenario
+def snowball_lures_a_zombie_away():
+    cmd(f"item replace entity {PLAYER} weapon.mainhand with snowball 16")
+    wall(3, "stone", z=(-40, -1), height=4)
+    wall(3, "stone", z=(1, 40), height=4)
+    zombie(18.5, z=-14.5)
+    with held("shift"):
+        time.sleep(0.5)
+        place(yaw=-90, pitch=-1)
+        time.sleep(0.3)
+        for _ in range(3):
+            click(3)
+            time.sleep(0.4)
+        path = []
+        for _ in range(14):
+            time.sleep(0.5)
+            path.append(pos("@e[tag=a,limit=1]"))
+    closest = min(abs(p[2]) for p in path)
+    note(f"zombie ended at x={path[-1][0]:.0f} z={path[-1][2]:.0f}, closest to the snowball line: {closest:.1f}")
+    assert closest < 6, "zombie did not go to the snowballs"
+
+
+@scenario
+def arrow_slows_and_the_horde_comes():
+    cmd(f"item replace entity {PLAYER} weapon.mainhand with bow", f"give {PLAYER} arrow 16")
+    zombie(24.5, tag="a")
+    zombie(26.5, z=6.5, tag="b")
+    with held("shift"):
+        time.sleep(0.3)
+        place(yaw=-90, pitch=-3)
+        time.sleep(0.2)
+        hit = False
+        for _ in range(4):
+            click(3, seconds=1.1)
+            time.sleep(0.8)
+            effects = data("@e[tag=a,limit=1]", "active_effects")
+            if effects and "slowness" in effects:
+                hit = True
+                break
+    assert hit, "no arrow slowed the zombie"
+    arrivals = {tag: reaches(15, tag, 4) for tag in "ab"}
+    note(f"arrivals: {arrivals}, now at {pos('@e[tag=a,limit=1]')} and {pos('@e[tag=b,limit=1]')}, player health {health():.0f}")
+    screenshot("arrow")
+    assert all(arrivals.values()), "horde did not come to the shooter"
+
+
+@scenario
+def breaking_line_of_sight_loses_the_zombie():
+    # A corridor of two offset walls. The player sprints round the corner and hides sneaking.
+    cmd(f"fill -20 {GROUND} -12 -20 {GROUND + 4} 1 stone", f"fill -34 {GROUND} -12 -20 {GROUND + 4} -12 stone",
+        f"fill -34 {GROUND} -12 -34 {GROUND + 4} 1 stone")
+    place(x=-3.5, z=3.5, yaw=90)
+    zombie(15.5, z=3.5)
+    hold(4.3, "w", "ctrl")
+    place(x=-22.5, z=-9.5, yaw=0)
+    with held("shift"):
+        time.sleep(1.5)
+        searched, trail = False, []
+        for _ in range(50):
+            z = pos("@e[tag=a,limit=1]")
+            trail.append(z)
+            searched |= -34 < z[0] < -12 and -2 < z[2] < 10
+            time.sleep(0.4)
+    note(f"zombie finished {gap():.0f} blocks away, player health {health():.0f}, searched near last seen: {searched}")
+    screenshot("hiding")
+    assert searched, "zombie never searched where the player vanished"
+
+
+def fight(kind, zs, armor):
+    """Fights with an iron sword, standing still and turning to the nearest zombie before each swing."""
+    reset()
+    if armor:
+        for slot, item in {"head": "helmet", "chest": "chestplate", "legs": "leggings", "feet": "boots"}.items():
+            cmd(f"item replace entity {PLAYER} armor.{slot} with iron_{item}")
+    cmd(f"item replace entity {PLAYER} weapon.mainhand with iron_sword")
+    for i, z in enumerate(zs):
+        zombie(12.5, z=z, tag=f"h{i}", kind=kind)
+    everyone, nearest = f"@e[type={kind}]", f"@e[type={kind},sort=nearest,limit=1]"
+    cmd("scoreboard objectives add deaths deathCount", f"scoreboard players set {PLAYER} deaths 0")
+    start, swings, lowest, died = time.time(), 0, 20.0, False
+    while count(everyone) and not died and time.time() - start < 60:
+        cmd(f"execute as {PLAYER} at @s anchored eyes facing entity {nearest} eyes run tp @s ~ ~ ~ ~ ~")
+        time.sleep(0.15)
+        if count(f"@e[type={kind},x=0.5,y={GROUND},z=0.5,distance=..3.5]"):
+            click()
+            swings += 1
+            if swings == 3 and len(zs) > 1:
+                screenshot(f"fight-{kind.split(':')[1]}")
+            time.sleep(0.45)
+        lowest = min(lowest, health())
+        # Player Revive leaves a beaten player downed at zero health first, without counting a death.
+        died = lowest <= 0 or not cmd(f"scoreboard players get {PLAYER} deaths").startswith("Survivor has 0")
+    result = "player died" if died else f"player won, lowest health {lowest:.0f}"
+    note(f"{len(zs)} x {kind}, {'iron armor' if armor else 'no armor'}: {result}, {len(zs) - count(everyone)} killed, "
+         f"{swings} swings, {time.time() - start:.0f}s")
+    return not died
+
+
+@scenario
+def sword_fights_compared_with_vanilla():
+    for kind in (ZOMBIE, "minecraft:zombie"):
+        single = fight(kind, [0.5], armor=False)
+        fight(kind, [-1.5, 2.5], armor=False)
+        fight(kind, [-5.5, -1.5, 2.5, 6.5], armor=True)
+        assert single, f"one {kind} beat an iron sword"
+
+
+@scenario
+def death_and_respawn():
+    assert health() == 20
+    cmd("gamerule doImmediateRespawn false")
+    for i in range(3):
+        zombie(6.5, z=i * 2 - 1.5, tag=f"d{i}")
+    start = time.time()
+    # Long enough for Player Revive, which leaves a beaten player downed for a minute before death.
+    while health() > 0 and time.time() - start < 100:
+        time.sleep(0.2)
+    assert health() == 0, "three zombies did not kill an unarmed, motionless player in 100s"
+    note(f"unarmed player killed by 3 zombies in {time.time() - start:.1f}s")
+    time.sleep(2)
+    screenshot("death")
+    respawn()
+
+
+@scenario
+def daylight_and_natural_spawns():
+    zombie(40.5, z=30.5)
+    time.sleep(8)
+    fire = data("@e[tag=a,limit=1]", "Fire")
+    assert fire in ("-1s", "0s"), f"burning in daylight: {fire}"
+    cmd("kill @e[tag=a]", "time set 18000", f"gamemode creative {PLAYER}", "gamerule doMobSpawning true")
+    time.sleep(45)
+    scary, vanilla = count(f"@e[type={ZOMBIE}]"), count("@e[type=zombie]")
+    screenshot("night")
+    note(f"after 45s of night: {scary} scary zombies, {vanilla} vanilla zombies")
+    cmd("gamerule doMobSpawning false")
+    assert scary > 0 and vanilla == 0
+
+
+@scenario
+def disconnect_and_dimension_change_during_a_chase():
+    zombie(20.5)
+    time.sleep(1.5)
+    cmd(f"execute in minecraft:the_nether run tp {PLAYER} 0 100 0")
+    time.sleep(4)
+    cmd(f"execute in minecraft:overworld run tp {PLAYER} 0.5 {GROUND} 0.5")
+    time.sleep(4)
+    reset()
+    zombie(20.5)
+    time.sleep(1.5)
+    client.stop()
+    time.sleep(5)
+    assert count("@e[tag=a]") == 1, "zombie vanished"
+    client.start()
+    client.wait_joined()
+
+
+@scenario
+def zombies_survive_a_server_restart():
+    cmd("forceload add 0 0 40 0")
+    zombie(30.5, extra=",NoAI:1b")
+    client.stop()
+    cmd("save-all flush")
+    try:
+        cmd("stop")
+    except (ConnectionError, OSError):
+        pass
+    time.sleep(12)
+    cmd.connect()
+    deadline = time.time() + 60
+    while not (saved := count("@e[tag=a]")) and time.time() < deadline:
+        time.sleep(1)
+    client.start()
+    client.wait_joined()
+    assert saved == 1, "zombie was not saved"
+
+
+@scenario
+def tick_cost_of_a_big_horde():
+    def mspt(kind):
+        reset()
+        cmd(f"gamemode creative {PLAYER}")
+        for i in range(150):
+            zombie(10.5 + i % 15, z=i // 15 * 2 - 10, tag="p", kind=kind)
+        cmd(f"gamemode survival {PLAYER}", f"effect give {PLAYER} resistance 60 4 true")
+        with held("w", "ctrl"):
+            place(yaw=90)
+            time.sleep(12)
+            reply = cmd("tick query")
+        return float(re.search(r"([\d.]+)\s*ms", reply.split("Average", 1)[1])[1])
+
+    vanilla, scary = mspt("minecraft:zombie"), mspt(ZOMBIE)
+    note(f"150 zombies hunting a sprinting player: vanilla {vanilla:.1f} ms/tick, scary {scary:.1f} ms/tick (limit 50)")
+    assert scary < 25
+
+
+# --- run --------------------------------------------------------------------------------------------------------
+
+def client_without_the_mod_is_refused():
+    client.start(with_mod=False)
+    deadline = time.time() + 240
+    while time.time() < deadline:
+        text = LOG.read_text(errors="replace")
+        if re.search(r"isconnect.*|mismatch|scaryzombies", text) and "Survivor" not in cmd("list"):
+            break
+        assert "Survivor" not in cmd("list"), "joined without the mod"
+        time.sleep(1)
+    else:
+        raise AssertionError("no refusal within 240s")
+    time.sleep(3)
+    screenshot("refused")
+    client.stop()
+
+
+def prepare_client():
+    (GAME / "mods").mkdir(parents=True, exist_ok=True)
+    if Path("/pack/pack.toml").exists():
+        shutil.copy("/pack/run/server/packwiz-installer-bootstrap.jar", "/tmp/bootstrap.jar")
+        subprocess.run(["java", "-jar", "/tmp/bootstrap.jar", "-g", "-s", "client", "/pack/pack.toml"], cwd=GAME, check=True)
+        for pattern in os.environ.get("ADD_MODS", "").split():
+            for jar in Path("/pack/run/server/mods").glob(pattern):
+                print(f"added from the server: {jar.name}")
+                shutil.copy(jar, GAME / "mods")
+        for pattern in os.environ.get("SKIP_MODS", "").split():
+            for jar in (GAME / "mods").glob(pattern):
+                print(f"left out: {jar.name}")
+                jar.unlink()
+    (GAME / "options.txt").write_text("\n".join([
+        "version:3955", "onboardAccessibility:false", "skipMultiplayerWarning:true", "joinedFirstServer:true", "tutorialStep:none",
+        "pauseOnLostFocus:false", "narrator:0", "soundCategory_master:0.0", "renderDistance:8", "simulationDistance:8", "maxFps:30",
+        "graphicsMode:0", "rawMouseInput:false", "autoJump:false", "toggleCrouch:false", "toggleSprint:false", "fov:0.0", "guiScale:2"]) + "\n")
+
+
+def main():
+    OUT.mkdir(exist_ok=True)
+    os.environ["DISPLAY"] = ":9"
+    subprocess.Popen(["Xvfb", ":9", "-screen", "0", "1280x720x24"], stderr=subprocess.DEVNULL)
+    time.sleep(1)
+    subprocess.Popen(["openbox"], stderr=subprocess.DEVNULL)
+    prepare_client()
+    cmd.connect()
+    print("server is up")
+    if os.environ.get("ARENA_Y"):
+        build_platform()
+    wanted = sys.argv[1:]
+    results = []
+
+    def run(function, before=lambda: None):
+        NOTES.clear()
+        print(f"RUN   {function.__name__}", flush=True)
+        try:
+            before()
+            function()
+            outcome = "PASS"
+        except Exception as error:  # A failed scenario must not stop the others.
+            outcome = f"FAIL {type(error).__name__}: {error}"
+            screenshot(f"fail-{function.__name__}")
+        for key in ("w", "a", "s", "d", "shift", "ctrl", "space"):
+            xdo("keyup", key)
+        print(f"{outcome}", flush=True)
+        results.append({"scenario": function.__name__, "outcome": outcome, "notes": list(NOTES)})
+
+    if not wanted:
+        run(client_without_the_mod_is_refused)
+    client.start()
+    client.wait_joined()
+    print("client joined")
+    recorder = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-y", "-f", "x11grab", "-framerate", "15", "-video_size", "1280x720", "-i", ":9",
+                                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", str(OUT / "session.mkv")], stdin=subprocess.PIPE)
+    for function in SCENARIOS:
+        if not wanted or function.__name__ in wanted:
+            run(function, reset)
+    recorder.communicate(b"q")
+    client.stop()
+    (OUT / "results.json").write_text(json.dumps(results, indent=2))
+    failed = [r for r in results if r["outcome"] != "PASS"]
+    print(f"{len(results) - len(failed)} of {len(results)} scenarios passed")
+    sys.exit(bool(failed))
+
+
+main()

@@ -1,0 +1,34 @@
+# See "End-to-end tests" in the README.
+services:
+  server:
+    build: &build
+      context: .
+      args:
+        NEO_VERSION: 21.1.235
+    image: scaryzombies-e2e
+    command: sh /e2e/server.sh
+    environment:
+      LEVEL_TYPE: ${LEVEL_TYPE:-}
+    volumes:
+      - ../build/libs:/jar:ro
+      - ${PACK:-no-pack}:/pack:ro
+  client:
+    build: *build
+    image: scaryzombies-e2e
+    command: python3 -u /e2e/e2e.py
+    environment:
+      ARENA_Y: ${ARENA_Y:-}
+      # Work around client-side gaps in a pack: jar name patterns to copy from its server, and to leave out.
+      ADD_MODS: ${ADD_MODS:-}
+      SKIP_MODS: ${SKIP_MODS:-}
+    volumes:
+      - ../build/libs:/jar:ro
+      - ${PACK:-no-pack}:/pack:ro
+      - ./out:/out
+      - client-game:/tmp/game
+    shm_size: 1g
+    depends_on: [server]
+
+volumes:
+  client-game:
+  no-pack:
