@@ -15,11 +15,14 @@ sourceSets {
         compileClasspath += main.output
         runtimeClasspath += main.output
     }
+    // Frame-time recorder for e2e/bench.py. Built as its own jar, and never released.
+    bench
 }
 
 neoForge {
     version = project.neo_version
     addModdingDependenciesTo sourceSets.gametest
+    addModdingDependenciesTo sourceSets.bench
 
     parchment {
         mappingsVersion = project.parchment_mappings_version
@@ -58,6 +61,12 @@ processResources {
 
 jar {
     from 'LICENSE'
+}
+
+tasks.register('benchJar', Jar) {
+    from sourceSets.bench.output
+    archiveBaseName = 'frame-recorder'
+    destinationDirectory = layout.buildDirectory.dir('bench')
 }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }

@@ -4,12 +4,12 @@ set -e
 mkdir -p /srv/mc && cd /srv/mc
 cp -r /opt/server/. .
 if [ -f /pack/pack.toml ]; then
-    java -jar /opt/packwiz-installer.jar -g -s server /pack/pack.toml
+    java -jar /opt/packwiz-bootstrap.jar -bootstrap-no-update -bootstrap-main-jar /opt/packwiz-installer.jar -g -s server /pack/pack.toml
 else
     mkdir -p mods && cp /jar/*.jar mods/
 fi
 echo eula=true > eula.txt
-echo "-Xmx5G" > user_jvm_args.txt
+echo "-Xmx2500M" > user_jvm_args.txt
 cat > server.properties <<EOF
 level-type=${LEVEL_TYPE:-minecraft\\:flat}
 level-seed=scary

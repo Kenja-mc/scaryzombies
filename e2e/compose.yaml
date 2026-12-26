@@ -1,29 +1,48 @@
 # See "End-to-end tests" in the README.
+x-common: &common
+  build:
+    context: .
+    args:
+      NEO_VERSION: ${NEO_VERSION:-21.1.235}
+  image: scaryzombies-e2e:${NEO_VERSION:-21.1.235}
+  # Hard limits, so a test can never starve the desktop. If memory still runs out, these processes are killed first.
+  cpu_shares: 128
+  pids_limit: 2000
+  oom_score_adj: 1000
+
 services:
   server:
-    build: &build
-      context: .
-      args:
-        NEO_VERSION: 21.1.235
-    image: scaryzombies-e2e
+    <<: *common
     command: sh /e2e/server.sh
+    cpus: 3
+    mem_limit: 3500m
+    memswap_limit: 3500m
     environment:
       LEVEL_TYPE: ${LEVEL_TYPE:-}
     volumes:
       - ../build/libs:/jar:ro
       - ${PACK:-no-pack}:/pack:ro
+      - ./out:/out
   client:
-    build: *build
-    image: scaryzombies-e2e
+    <<: *common
     command: python3 -u /e2e/e2e.py
+    cpus: 6
+    mem_limit: 5g
+    memswap_limit: 5g
+    shm_size: 1g
     environment:
       ARENA_Y: ${ARENA_Y:-}
+      GPU: ${GPU:-}
+      MAX_FPS: ${MAX_FPS:-}
+    devices:
+      - /dev/dri
+    cap_add: [SYS_PTRACE]  # Mesa compares GPU file handles with kcmp().
     volumes:
       - ../build/libs:/jar:ro
+      - ../build/bench:/bench:ro
       - ${PACK:-no-pack}:/pack:ro
       - ./out:/out
       - client-game:/tmp/game
-    shm_size: 1g
     depends_on: [server]
 
 volumes:

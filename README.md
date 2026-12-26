@@ -48,12 +48,25 @@ docker compose run --rm client python3 -u /e2e/e2e.py glass_does_not_hide_you   
 docker compose down -v                                                            # do this after every new build
 ```
 
-To test inside a packwiz pack, set these first. Server and client are then installed from the pack, which must include ScaryZombies.
+Nothing opens on your screen, and `compose.yaml` caps memory and CPU. Set these variables to change a run:
 
 | Variable | Meaning |
 |---|---|
-| `PACK` | Path to the pack |
+| `PACK` | Path to a packwiz pack. Server and client are then installed from it, and it must include ScaryZombies |
+| `NEO_VERSION` | NeoForge version, if the pack needs a newer one |
 | `ARENA_Y` | Height for a test platform, such as `200`. Needed when the world is not flat |
+| `GPU` | Render on a real GPU: `egl0`, `egl1` and so on. Without it, the CPU renders |
+
+### Benchmarks
+
+`e2e/bench.py` compares vanilla and scary zombies: frame times, tick times, and situations that are hard on pathfinding.
+Its docstring lists the parts.
+
+```bash
+./gradlew build benchJar && cd e2e
+GPU=egl0 MAX_FPS=260 docker compose run --build --rm client python3 -u /e2e/bench.py fps ticks stress
+docker compose down -v
+```
 
 ### Porting to 26.1.2
 

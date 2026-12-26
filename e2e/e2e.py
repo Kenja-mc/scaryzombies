@@ -73,6 +73,7 @@ cmd = Rcon()
 class Client:
     def __init__(self):
         self.process = None
+        self.jvm_args = ""
 
     def start(self, with_mod=True):
         for jar in (GAME / "mods").glob("scaryzombies*.jar"):
@@ -81,9 +82,11 @@ class Client:
             source = PACK.parent / "mods" if PACK.exists() else Path("/jar")
             shutil.copy(next(source.glob("scaryzombies*.jar")), GAME / "mods")
         self.log = open(LOG, "w")
+        # Without GPU, the client renders on the CPU.
+        gpu = ["vglrun", "-d", os.environ["GPU"]] if os.environ.get("GPU") else []
         self.process = subprocess.Popen(
-            ["portablemc", "--main-dir", "/opt/client", "--work-dir", str(GAME), "start", "--jvm", shutil.which("java"),
-             "--jvm-args=-Xmx5G", "--resolution", "1280x720", "-u", "Survivor", "-s", "server", f"neoforge:{os.environ['NEO_VERSION']}"],
+            [*gpu, "portablemc", "--main-dir", "/opt/client", "--work-dir", str(GAME), "start", "--jvm", shutil.which("java"),
+             f"--jvm-args=-Xmx3G {self.jvm_args}", "--resolution", "1280x720", "-u", "Survivor", "-s", "server", f"neoforge:{os.environ['NEO_VERSION']}"],
             stdout=self.log, stderr=subprocess.STDOUT)
 
     def wait_joined(self, timeout=420):
@@ -376,11 +379,13 @@ def arrow_slows_and_the_horde_comes():
     zombie(24.5, tag="a")
     zombie(26.5, z=6.5, tag="b")
     with held("shift"):
-        time.sleep(0.3)
-        place(yaw=-90, pitch=-3)
-        time.sleep(0.2)
+        time.sleep(0.5)
         hit = False
         for _ in range(4):
+            x, y, z = pos("@e[tag=a,limit=1]")
+            drop = 0.0028 * dist((x, y, z), pos(PLAYER)) ** 2
+            # "facing" measures the angle from the feet, but arrows start at the eyes of the sneaking player, 1.27 blocks up.
+            cmd(f"tp {PLAYER} 0.5 {GROUND} 0.5 facing {x} {y + 1 + drop - 1.27} {z}")
             click(3, seconds=1.1)
             time.sleep(0.8)
             effects = data("@e[tag=a,limit=1]", "active_effects")
@@ -544,6 +549,24 @@ def tick_cost_of_a_big_horde():
     assert scary < 25
 
 
+@scenario
+def noise_behind_walls_does_not_freeze_the_server():
+    cmd(f"gamemode spectator {PLAYER}")
+    for i in range(300):
+        zombie(9.5 + i % 15, z=i // 15 * 1.5 - 15, tag="p")
+    cmd(f"fill -5 {GROUND} -5 5 {GROUND + 5} 5 stone hollow", f"gamemode survival {PLAYER}")
+    time.sleep(6)
+    with held("w", "ctrl", "space"):
+        for i in range(8):
+            place(x=-3.5 if i % 2 else 4.5, yaw=-90 if i % 2 else 90)
+            time.sleep(1)
+        slowest = float(re.search(r"P99: ([\d.]+)ms", cmd("tick query"))[1])
+    time.sleep(6)
+    came = count(f"@e[tag=p,x=0,y={GROUND},z=0,distance=..12]")
+    note(f"300 zombies hear a player they cannot reach: slowest ticks {slowest:.0f} ms (limit 50), {came} came to the walls")
+    assert slowest < 50 and came > 200
+
+
 # --- run --------------------------------------------------------------------------------------------------------
 
 def client_without_the_mod_is_refused():
@@ -565,19 +588,30 @@ def client_without_the_mod_is_refused():
 def prepare_client():
     (GAME / "mods").mkdir(parents=True, exist_ok=True)
     if PACK.exists():
-        subprocess.run(["java", "-jar", "/opt/packwiz-installer.jar", "-g", "-s", "client", str(PACK)], cwd=GAME, check=True)
+        subprocess.run(["java", "-jar", "/opt/packwiz-bootstrap.jar", "-bootstrap-no-update", "-bootstrap-main-jar", "/opt/packwiz-installer.jar", "-g", "-s", "client", str(PACK)], cwd=GAME, check=True)
     (GAME / "options.txt").write_text("\n".join([
         "version:3955", "onboardAccessibility:false", "skipMultiplayerWarning:true", "joinedFirstServer:true", "tutorialStep:none",
-        "pauseOnLostFocus:false", "narrator:0", "soundCategory_master:0.0", "renderDistance:8", "simulationDistance:8", "maxFps:30",
-        "graphicsMode:0", "rawMouseInput:false", "autoJump:false", "toggleCrouch:false", "toggleSprint:false", "fov:0.0", "guiScale:2"]) + "\n")
+        "pauseOnLostFocus:false", "narrator:0", "soundCategory_master:0.0", "renderDistance:8", "simulationDistance:8", f"maxFps:{os.environ.get('MAX_FPS') or 30}",
+        "graphicsMode:0", "enableVsync:false", "rawMouseInput:false", "autoJump:false", "toggleCrouch:false", "toggleSprint:false", "fov:0.0", "guiScale:2"]) + "\n")
 
 
-def main():
+def start_display():
     OUT.mkdir(exist_ok=True)
     os.environ["DISPLAY"] = ":9"
     subprocess.Popen(["Xvfb", ":9", "-screen", "0", "1280x720x24"], stderr=subprocess.DEVNULL)
     time.sleep(1)
     subprocess.Popen(["openbox"], stderr=subprocess.DEVNULL)
+
+
+def give_results_to_owner():
+    """The container runs as root. Hand the results to whoever owns the project."""
+    owner = OUT.stat()
+    for file in OUT.iterdir():
+        os.chown(file, owner.st_uid, owner.st_gid)
+
+
+def main():
+    start_display()
     prepare_client()
     cmd.connect()
     print("server is up")
@@ -614,13 +648,11 @@ def main():
     recorder.communicate(b"q")
     client.stop()
     (OUT / "results.json").write_text(json.dumps(results, indent=2))
-    # The container runs as root. Hand the results to whoever owns the project.
-    owner = OUT.stat()
-    for file in OUT.iterdir():
-        os.chown(file, owner.st_uid, owner.st_gid)
+    give_results_to_owner()
     failed = [r for r in results if r["outcome"] != "PASS"]
     print(f"{len(results) - len(failed)} of {len(results)} scenarios passed")
     sys.exit(bool(failed))
 
 
-main()
+if __name__ == "__main__":
+    main()

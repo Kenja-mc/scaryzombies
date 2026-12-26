@@ -1,0 +1,8 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "Unlicense"
+
+[[mods]]
+modId = "scaryzombies_bench"
+version = "1"
+displayName = "ScaryZombies frame recorder"
