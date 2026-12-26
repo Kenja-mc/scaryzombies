@@ -105,6 +105,15 @@ public final class ScaryZombieTests {
         });
     }
 
+    @GameTest(template = ARENA, batch = "riding", timeoutTicks = 200)
+    public static void ridingZombiesSteerTheirMountToANoise(GameTestHelper helper) {
+        ScaryZombie zombie = zombie(helper, 8, MIDDLE);
+        zombie.startRiding(helper.spawn(EntityType.CHICKEN, new BlockPos(8, GROUND, MIDDLE)), true);
+        Vec3 noise = helper.absoluteVec(new Vec3(24.5, GROUND, MIDDLE + 0.5));
+        zombie.investigate(noise);
+        helper.succeedWhen(() -> helper.assertTrue(zombie.isPassenger() && zombie.position().closerThan(noise, 5.0), "Mount did not go to the noise"));
+    }
+
     @GameTest(template = ARENA, batch = "chase", timeoutTicks = 200)
     public static void chaseIsFasterThanVanillaAndSlowerThanSprinting(GameTestHelper helper) {
         ServerPlayer player = player(helper, 2, MIDDLE);

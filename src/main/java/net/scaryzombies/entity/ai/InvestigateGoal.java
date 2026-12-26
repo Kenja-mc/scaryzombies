@@ -14,12 +14,15 @@ public class InvestigateGoal extends Goal {
     private static final double SAME_PLACE = 3.0;
     /** A path that ends early is only extended if it got the zombie this much closer. This stops endless retries at walls. */
     private static final double MIN_PROGRESS = 4.0;
+    /** How long the zombie sticks to a lead before it turns to a newer one. A running player makes a noise with every step. */
+    private static final int MIN_TICKS_PER_LEAD = 20;
 
     private final ScaryZombie zombie;
     private final double travelSpeed;
     private final double searchSpeed;
     private Vec3 destination = Vec3.ZERO;
     private double distanceAtLastPath;
+    private int nextLeadTick;
     private boolean waitingToLand;
     private boolean searching;
     private int searchTicks;
@@ -49,7 +52,7 @@ public class InvestigateGoal extends Goal {
     @Override
     public void tick() {
         Vec3 lead = zombie.getLead();
-        if (!lead.closerThan(destination, SAME_PLACE)) {
+        if (!lead.closerThan(destination, SAME_PLACE) && zombie.tickCount >= nextLeadTick) {
             travelTo(lead);
         } else if (searching) {
             search();
@@ -60,6 +63,7 @@ public class InvestigateGoal extends Goal {
 
     private void travelTo(Vec3 position) {
         destination = position;
+        nextLeadTick = zombie.tickCount + MIN_TICKS_PER_LEAD;
         searching = false;
         startPath();
     }
@@ -72,7 +76,7 @@ public class InvestigateGoal extends Goal {
     }
 
     private void travel() {
-        if (waitingToLand) {
+        if (waitingToLand || zombie.isPathPostponed()) {
             startPath();
             return;
         }

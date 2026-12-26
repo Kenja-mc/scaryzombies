@@ -18,6 +18,7 @@ import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.npc.AbstractVillager;
@@ -32,6 +33,7 @@ import net.minecraft.world.phys.Vec3;
 import net.scaryzombies.Noise;
 import net.scaryzombies.ScaryZombiesConfig;
 import net.scaryzombies.entity.ai.ChaseGoal;
+import net.scaryzombies.entity.ai.HordeNavigation;
 import net.scaryzombies.entity.ai.HordeWanderGoal;
 import net.scaryzombies.entity.ai.HuntPlayerGoal;
 import net.scaryzombies.entity.ai.InvestigateGoal;
@@ -75,6 +77,17 @@ public class ScaryZombie extends Zombie {
         targetSelector.addGoal(1, new HurtByTargetGoal(this, Player.class));
         targetSelector.addGoal(2, new HuntPlayerGoal(this));
         targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, AbstractVillager.class, false));
+    }
+
+    @Override
+    protected PathNavigation createNavigation(Level level) {
+        return new HordeNavigation(this, level);
+    }
+
+    /** True if this zombie still has to wait for its turn to plan a path. */
+    public boolean isPathPostponed() {
+        // While riding a mob, this is the navigation of that mob.
+        return getNavigation() instanceof HordeNavigation navigation && navigation.wasPostponed();
     }
 
     /** Sends the zombie to search a position. Ignored while it is already attacking something. */
