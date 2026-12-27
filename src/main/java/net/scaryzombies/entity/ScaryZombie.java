@@ -51,16 +51,20 @@ public class ScaryZombie extends Zombie {
         super(type, level);
         // Vanilla zombies path around water, which makes any pond a safe spot.
         setPathfindingMalus(PathType.WATER, 0.0F);
+        // Saved values and summon commands are applied after this, so they win over the config.
+        getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(ScaryZombiesConfig.SIGHT_RANGE.get());
+        getAttribute(Attributes.MAX_HEALTH).setBaseValue(ScaryZombiesConfig.HEALTH.get());
+        getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(ScaryZombiesConfig.DAMAGE.get());
+        setHealth(getMaxHealth());
     }
 
     public static AttributeSupplier.Builder createAttributes() {
         return Monster.createMonsterAttributes()
+                // The config sets the real range. This value only limits how long a zombie may search for one path.
                 .add(Attributes.FOLLOW_RANGE, 35.0)
                 .add(Attributes.MOVEMENT_SPEED, 0.35)
                 .add(Attributes.WATER_MOVEMENT_EFFICIENCY, 0.5)
-                .add(Attributes.ATTACK_DAMAGE, 3.0)
                 .add(Attributes.ARMOR, 2.0)
-                .add(Attributes.MAX_HEALTH, 14.0)
                 // Vanilla reinforcements are plain zombies that appear from nowhere. Scary zombies call real ones instead.
                 .add(Attributes.SPAWN_REINFORCEMENTS_CHANCE, 0.0);
     }

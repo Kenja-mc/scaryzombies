@@ -8,6 +8,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.scaryzombies.ScaryZombiesConfig;
 import net.scaryzombies.entity.ScaryZombie;
+import org.jetbrains.annotations.Nullable;
 
 /** Decides whether a zombie can sense a player. */
 public final class Senses {
@@ -29,8 +30,8 @@ public final class Senses {
                 || distance <= zombie.getAttributeValue(Attributes.FOLLOW_RANGE) * visibility && hasClearView(zombie, player);
     }
 
-    /** How visible the player is. 1.0 is a player walking in daylight. */
-    public static double visibility(ScaryZombie zombie, Player player) {
+    /** How visible the player is. 1.0 is a player walking in daylight. Without a zombie, this is what any zombie would see. */
+    public static double visibility(@Nullable ScaryZombie zombie, Player player) {
         // Covers invisibility and other mods' changes. Vanilla's own sneaking factor is taken out, as the config sets that.
         double visibility = player.getVisibilityPercent(zombie);
         if (player.isDiscrete()) {
@@ -52,6 +53,9 @@ public final class Senses {
         }
         if (player.level().isNight()) {
             visibility *= ScaryZombiesConfig.NIGHT.get();
+        }
+        if (player.level().isRainingAt(player.blockPosition())) {
+            visibility *= ScaryZombiesConfig.RAIN.get();
         }
         if (player.getItemBySlot(EquipmentSlot.HEAD).is(Items.ZOMBIE_HEAD)) {
             visibility *= ScaryZombiesConfig.ZOMBIE_HEAD.get();

@@ -8,16 +8,30 @@ public final class ScaryZombiesConfig {
     private static final ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
 
     static {
-        BUILDER.comment("How far zombies see a player, as a multiple of their follow_range attribute (35 blocks).",
-                "The posture value is multiplied by every other value that applies.").push("sight");
+        BUILDER.comment("How strong new zombies are. Zombies that already exist keep their values.").push("strength");
     }
 
+    public static final DoubleValue HEALTH = BUILDER
+            .comment("Health points. 2 points are one heart.")
+            .defineInRange("health", 14.0, 1.0, 1024.0);
+    public static final DoubleValue DAMAGE = BUILDER
+            .comment("Damage of a hit on normal difficulty, before armor.")
+            .defineInRange("damage", 3.0, 0.0, 2048.0);
+
+    static {
+        BUILDER.pop().comment("How far zombies see a player: sightRange, times the posture value, times every other value that applies.").push("sight");
+    }
+
+    public static final DoubleValue SIGHT_RANGE = BUILDER
+            .comment("How many blocks away zombies see a player who walks in daylight. Zombies that already exist keep their value.")
+            .defineInRange("sightRange", 35.0, 1.0, 128.0);
     public static final DoubleValue CRAWLING = multiplier("crawling", 0.1, "Player is crawling through a one-block gap.");
     public static final DoubleValue SNEAKING = multiplier("sneaking", 0.5, "Player is sneaking.");
     public static final DoubleValue STANDING = multiplier("standing", 1.0, "Player is standing or walking.");
     public static final DoubleValue SPRINTING = multiplier("sprinting", 2.0, "Player is sprinting, on land or in water.");
     public static final DoubleValue MOTIONLESS = multiplier("motionless", 0.6, "Player is not moving.");
     public static final DoubleValue NIGHT = multiplier("night", 0.85, "It is night.");
+    public static final DoubleValue RAIN = multiplier("rain", 0.75, "Rain is falling on the player.");
     public static final DoubleValue ZOMBIE_HEAD = multiplier("zombieHead", 0.5, "Player is wearing a zombie head.");
 
     static {

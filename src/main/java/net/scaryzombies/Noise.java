@@ -1,14 +1,19 @@
 package net.scaryzombies;
 
 import com.mojang.serialization.Codec;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.TraceableEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ClipBlockStateContext;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.VanillaGameEvent;
 import net.neoforged.neoforge.registries.datamaps.DataMapType;
@@ -24,7 +29,7 @@ public final class Noise {
     static void onGameEvent(VanillaGameEvent event) {
         Holder<GameEvent> sound = event.getVanillaEvent();
         double range = range(sound);
-        if (range <= 0.0 || !(event.getLevel() instanceof ServerLevel level)) {
+        if (range <= 0.0 || !(event.getLevel() instanceof ServerLevel level) || isOnWool(event)) {
             return;
         }
         // Zombies react to any explosion, but otherwise only to players. Without this they would chase their own footsteps.
@@ -42,12 +47,27 @@ public final class Noise {
         return loudness == null ? 0.0 : loudness * ScaryZombiesConfig.NOISE.get();
     }
 
-    /** Sends every zombie within {@code range} of {@code center} that has no target to search {@code destination}. */
+    /** Sends every zombie that hears a noise at {@code center} and has no target to search {@code destination}. */
     public static void alert(ServerLevel level, Vec3 center, double range, Vec3 destination) {
         AABB area = AABB.ofSize(center, range * 2.0, range * 2.0, range * 2.0);
-        for (ScaryZombie zombie : level.getEntitiesOfClass(ScaryZombie.class, area, zombie -> zombie.distanceToSqr(center) <= range * range)) {
+        for (ScaryZombie zombie : level.getEntitiesOfClass(ScaryZombie.class, area, 
+                zombie -> zombie.getTarget() == null && zombie.distanceToSqr(center) <= range * range && !isBehindWool(zombie, center))) {
             zombie.investigate(destination);
         }
+    }
+
+    /** Steps, landings and block changes on wool or carpet are silent, like they are to a warden. */
+    private static boolean isOnWool(VanillaGameEvent event) {
+        BlockState block = event.getContext().affectedState();
+        return block != null && block.is(BlockTags.DAMPENS_VIBRATIONS);
+    }
+
+    /** Wool between a noise and a zombie stops the noise. Like a warden, this goes from the middle of one block to another. */
+    private static boolean isBehindWool(ScaryZombie zombie, Vec3 noise) {
+        Vec3 from = BlockPos.containing(noise).getCenter();
+        Vec3 to = BlockPos.containing(zombie.getEyePosition()).getCenter();
+        ClipBlockStateContext line = new ClipBlockStateContext(from, to, block -> block.is(BlockTags.OCCLUDES_VIBRATION_SIGNALS));
+        return zombie.level().isBlockInLine(line).getType() == HitResult.Type.BLOCK;
     }
 
     private static boolean isQuiet(Holder<GameEvent> sound, Player player) {

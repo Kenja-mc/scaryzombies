@@ -7,8 +7,10 @@ import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.GameTestSequence;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerLevel;
@@ -19,6 +21,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.entity.projectile.Snowball;
 import net.minecraft.world.item.ItemStack;
@@ -31,6 +34,7 @@ import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.scaryzombies.ScaryZombiesConfig;
 import net.scaryzombies.ScaryZombiesMod;
 import net.scaryzombies.entity.ScaryZombie;
 import net.scaryzombies.entity.ai.Senses;
@@ -50,28 +54,25 @@ public final class ScaryZombieTests {
     public static void sprintingIsSeenFromFartherThanWalkingAndSneaking(GameTestHelper helper) {
         ServerPlayer player = player(helper, 4, MIDDLE);
         ScaryZombie zombie = statue(helper, 44, MIDDLE);
-
-        walk(player);
-        assertNotices(helper, zombie, player, false, "walking at 40 blocks");
-        player.setSprinting(true);
-        assertNotices(helper, zombie, player, true, "sprinting at 40 blocks");
-        player.setSprinting(false);
-
-        move(helper, zombie, 34);
-        assertNotices(helper, zombie, player, true, "walking at 30 blocks");
-        stand(player);
-        assertNotices(helper, zombie, player, false, "standing still at 30 blocks");
-
-        move(helper, zombie, 18);
-        player.setShiftKeyDown(true);
-        walk(player);
-        assertNotices(helper, zombie, player, true, "sneaking at 14 blocks");
-        stand(player);
-        assertNotices(helper, zombie, player, false, "sneaking still at 14 blocks");
-        walk(player);
-        player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.ZOMBIE_HEAD));
-        assertNotices(helper, zombie, player, false, "sneaking at 14 blocks in a zombie head");
-        succeed(helper, player);
+        new Looks(helper, zombie, player)
+                .check(false, "walking at 40 blocks", () -> walk(player))
+                .check(true, "sprinting at 40 blocks", () -> player.setSprinting(true))
+                .check(true, "walking at 30 blocks", () -> {
+                    player.setSprinting(false);
+                    move(helper, zombie, 34);
+                })
+                .check(false, "standing still at 30 blocks", () -> stand(player))
+                .check(true, "sneaking at 14 blocks", () -> {
+                    move(helper, zombie, 18);
+                    player.setShiftKeyDown(true);
+                    walk(player);
+                })
+                .check(false, "sneaking still at 14 blocks", () -> stand(player))
+                .check(false, "sneaking at 14 blocks in a zombie head", () -> {
+                    walk(player);
+                    player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.ZOMBIE_HEAD));
+                })
+                .succeed();
     }
 
     @GameTest(template = ARENA, batch = "walls")
@@ -79,19 +80,16 @@ public final class ScaryZombieTests {
         ServerPlayer player = player(helper, 4, MIDDLE);
         walk(player);
         ScaryZombie zombie = statue(helper, 14, MIDDLE);
-
-        wall(helper, 6, Blocks.STONE);
-        assertNotices(helper, zombie, player, false, "behind stone");
-        wall(helper, 6, Blocks.GLASS);
-        assertNotices(helper, zombie, player, true, "behind glass");
-        wall(helper, 6, Blocks.GLASS_PANE);
-        assertNotices(helper, zombie, player, true, "behind a glass pane");
-
-        wall(helper, 6, Blocks.STONE);
-        player.setShiftKeyDown(true);
-        move(helper, zombie, 7);
-        assertNotices(helper, zombie, player, true, "3 blocks away behind stone");
-        succeed(helper, player);
+        new Looks(helper, zombie, player)
+                .check(false, "behind stone", () -> wall(helper, 6, Blocks.STONE))
+                .check(true, "behind glass", () -> wall(helper, 6, Blocks.GLASS))
+                .check(true, "behind a glass pane", () -> wall(helper, 6, Blocks.GLASS_PANE))
+                .check(true, "3 blocks away behind stone", () -> {
+                    wall(helper, 6, Blocks.STONE);
+                    player.setShiftKeyDown(true);
+                    move(helper, zombie, 7);
+                })
+                .succeed();
     }
 
     @GameTest(template = ARENA, batch = "creative")
@@ -286,6 +284,92 @@ public final class ScaryZombieTests {
         succeed(helper, player);
     }
 
+    @GameTest(template = ARENA, batch = "wool")
+    public static void woolSilencesStepsAndStopsNoise(GameTestHelper helper) {
+        ServerPlayer player = player(helper, 4, MIDDLE);
+        wall(helper, 6, Blocks.STONE);
+        ScaryZombie zombie = statue(helper, 11, MIDDLE);
+        player.setSprinting(true);
+
+        for (Block floor : List.of(Blocks.RED_WOOL, Blocks.RED_CARPET)) {
+            helper.getLevel().gameEvent(GameEvent.STEP, player.position(), GameEvent.Context.of(player, floor.defaultBlockState()));
+            helper.assertTrue(zombie.getLead() == null, "Heard sprinting on " + floor);
+        }
+        player.gameEvent(GameEvent.STEP);
+        helper.assertTrue(zombie.getLead() != null, "Did not hear sprinting through stone");
+        zombie.forgetLead();
+
+        wall(helper, 6, Blocks.RED_WOOL);
+        player.gameEvent(GameEvent.STEP);
+        helper.assertTrue(zombie.getLead() == null, "Heard sprinting through wool");
+        succeed(helper, player);
+    }
+
+    @GameTest(template = ARENA, batch = "rain", skyAccess = true)
+    public static void rainHidesPlayersInTheOpenButNotUnderARoof(GameTestHelper helper) {
+        ServerPlayer player = player(helper, 4, MIDDLE);
+        walk(player);
+        ScaryZombie zombie = statue(helper, 34, MIDDLE);
+        new Looks(helper, zombie, player)
+                .check(true, "walking at 30 blocks in dry weather", () -> { })
+                .check(false, "walking at 30 blocks in the rain", () -> helper.getLevel().setRainLevel(1.0F))
+                .check(true, "walking at 30 blocks under a roof", () -> helper.setBlock(4, GROUND + 4, MIDDLE, Blocks.STONE))
+                .succeed();
+    }
+
+    @GameTest(template = ARENA, batch = "strength")
+    public static void configSetsStrengthOfNewZombiesOnly(GameTestHelper helper) {
+        ScaryZombie before = statue(helper, 20, MIDDLE);
+        CompoundTag saved = before.saveWithoutId(new CompoundTag());
+        ScaryZombie changed;
+        ScaryZombie loaded;
+        try {
+            ScaryZombiesConfig.HEALTH.set(40.0);
+            ScaryZombiesConfig.DAMAGE.set(9.0);
+            ScaryZombiesConfig.SIGHT_RANGE.set(12.0);
+            changed = statue(helper, 24, MIDDLE);
+            loaded = ScaryZombiesMod.SCARY_ZOMBIE.get().create(helper.getLevel());
+            loaded.load(saved);
+        } finally {
+            ScaryZombiesConfig.HEALTH.set(ScaryZombiesConfig.HEALTH.getDefault());
+            ScaryZombiesConfig.DAMAGE.set(ScaryZombiesConfig.DAMAGE.getDefault());
+            ScaryZombiesConfig.SIGHT_RANGE.set(ScaryZombiesConfig.SIGHT_RANGE.getDefault());
+        }
+        assertStrength(helper, before, 14, 3, 35);
+        assertStrength(helper, changed, 40, 9, 12);
+        assertStrength(helper, loaded, 14, 3, 35);
+        helper.succeed();
+    }
+
+    private static void assertStrength(GameTestHelper helper, ScaryZombie zombie, double health, double damage, double sight) {
+        // The game adds a small random bonus to the sight of each spawned mob, so this checks the base values.
+        helper.assertTrue(zombie.getHealth() == health && zombie.getMaxHealth() == health
+                && zombie.getAttributeBaseValue(Attributes.ATTACK_DAMAGE) == damage
+                && zombie.getAttributeBaseValue(Attributes.FOLLOW_RANGE) == sight, "Wrong strength: health " + zombie.getHealth()
+                + ", damage " + zombie.getAttributeBaseValue(Attributes.ATTACK_DAMAGE) + ", sight " + zombie.getAttributeBaseValue(Attributes.FOLLOW_RANGE));
+    }
+
+    @GameTest(template = ARENA, batch = "two-players", timeoutTicks = 200)
+    public static void zombieHuntsTheVisiblePlayerAndNotTheNearerHiddenOne(GameTestHelper helper) {
+        ServerPlayer hidden = player(helper, 16, 4);
+        ServerPlayer visible = player(helper, 4, MIDDLE);
+        hidden.setShiftKeyDown(true);
+        walk(visible);
+        ScaryZombie zombie = zombie(helper, 30, MIDDLE);
+        for (int z = 0; z < 10; z++) {
+            for (int y = GROUND; y < GROUND + 4; y++) {
+                helper.setBlock(19, y, z, Blocks.STONE);
+            }
+        }
+        helper.onEachTick(() -> {
+            helper.assertTrue(zombie.getTarget() != hidden, "Zombie targeted the hidden player");
+            if (zombie.getTarget() == visible) {
+                helper.getLevel().getServer().getPlayerList().remove(hidden);
+                succeed(helper, visible);
+            }
+        });
+    }
+
     @GameTest(template = ARENA, batch = "call", timeoutTicks = 300)
     public static void spottingAPlayerCallsTheHorde(GameTestHelper helper) {
         ServerPlayer player = player(helper, 4, MIDDLE);
@@ -439,9 +523,26 @@ public final class ScaryZombieTests {
         }
     }
 
-    private static void assertNotices(GameTestHelper helper, ScaryZombie zombie, ServerPlayer player, boolean expected, String situation) {
-        helper.assertTrue(Senses.notices(zombie, player) == expected, (expected ? "Did not notice" : "Noticed") + " a player " + situation);
+    /** Checks what a zombie notices in one situation after another. */
+    private record Looks(GameTestHelper helper, ScaryZombie zombie, ServerPlayer player, GameTestSequence sequence) {
+        Looks(GameTestHelper helper, ScaryZombie zombie, ServerPlayer player) {
+            this(helper, zombie, player, helper.startSequence());
+        }
+
+        Looks check(boolean expected, String situation, Runnable setUp) {
+            sequence.thenExecute(setUp).thenIdle(2).thenExecute(() -> helper.assertTrue(Senses.notices(zombie, player) == expected,
+                    (expected ? "Did not notice" : "Noticed") + " a player " + situation));
+            return this;
+        }
+
+        void succeed() {
+            sequence.thenExecute(() -> {
+                helper.getLevel().setRainLevel(0.0F);
+                player.getServer().getPlayerList().remove(player);
+            }).thenSucceed();
+        }
     }
+
 
     private static void report(String format, double value) {
         LogUtils.getLogger().info("[scaryzombies] " + String.format(format, value));

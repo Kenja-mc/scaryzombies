@@ -20,6 +20,7 @@ import net.neoforged.neoforge.common.world.BiomeModifier;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -48,6 +49,9 @@ public final class ScaryZombiesMod {
     public static final DeferredItem<DeferredSpawnEggItem> SPAWN_EGG = ITEMS.register("scary_zombie_spawn_egg",
             () -> new DeferredSpawnEggItem(SCARY_ZOMBIE, 0x3B4A34, 0x7A1414, new Item.Properties()));
 
+    /** How visible the server says this client's player is, in percent. Only used on the client. */
+    public static int clientVisibility;
+
     static {
         BIOME_MODIFIERS.register("replace_spawns", () -> ReplaceSpawnsBiomeModifier.CODEC);
     }
@@ -69,7 +73,10 @@ public final class ScaryZombiesMod {
                 event.accept(SPAWN_EGG);
             }
         });
+        modBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("1")
+                .playToClient(VisibilityPayload.TYPE, VisibilityPayload.CODEC, (payload, context) -> clientVisibility = payload.percent()));
         NeoForge.EVENT_BUS.addListener(Noise::onGameEvent);
+        NeoForge.EVENT_BUS.addListener(VisibilityPayload::onPlayerTick);
     }
 
     public static ResourceLocation id(String path) {
