@@ -16,6 +16,8 @@ public class InvestigateGoal extends Goal {
     private static final double MIN_PROGRESS = 4.0;
     /** How long the zombie sticks to a lead before it turns to a newer one. A running player makes a noise with every step. */
     private static final int MIN_TICKS_PER_LEAD = 20;
+    /** While searching, the zombie looks for somewhere to drift to on one check in fifteen (about every 30 ticks). */
+    private static final int STROLL_INTERVAL = 15;
 
     private final ScaryZombie zombie;
     private final double travelSpeed;
@@ -89,6 +91,7 @@ public class InvestigateGoal extends Goal {
             return;
         }
         searching = true;
+        // Goals of a mob are checked every other tick, so this counts half ticks to last searchTicks.
         searchTicks = reducedTickDelay(ScaryZombiesConfig.SEARCH_TICKS.get());
         zombie.getNavigation().stop();
     }
@@ -98,7 +101,7 @@ public class InvestigateGoal extends Goal {
             zombie.forgetLead();
             return;
         }
-        if (zombie.getNavigation().isDone() && zombie.getRandom().nextInt(reducedTickDelay(30)) == 0) {
+        if (zombie.getNavigation().isDone() && zombie.getRandom().nextInt(STROLL_INTERVAL) == 0) {
             // Drift back to the lead now and then, so the search stays around it.
             Vec3 next = zombie.position().closerThan(destination, 6.0)
                     ? LandRandomPos.getPos(zombie, 6, 3)

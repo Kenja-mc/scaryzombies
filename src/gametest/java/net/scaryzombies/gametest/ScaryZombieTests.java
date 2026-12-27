@@ -238,6 +238,50 @@ public final class ScaryZombieTests {
         });
     }
 
+    /** A zombie that can no longer see its prey keeps chasing it for memoryTicks, not half of it. */
+    @GameTest(template = ARENA, batch = "memory", timeoutTicks = 200)
+    public static void chaseMemoryLastsTheConfiguredTicks(GameTestHelper helper) {
+        ServerPlayer player = player(helper, 24, MIDDLE);
+        walk(player);
+        ScaryZombie zombie = zombie(helper, 44, MIDDLE);
+        long[] seenAt = {-1};
+        helper.onEachTick(() -> {
+            if (seenAt[0] < 0 && zombie.getTarget() == player) {
+                seenAt[0] = helper.getTick();
+                wall(helper, 8, Blocks.STONE);
+                player.setPos(helper.absoluteVec(new Vec3(2.5, GROUND, MIDDLE + 0.5)));
+                stand(player);
+                player.setShiftKeyDown(true);
+            } else if (seenAt[0] >= 0 && zombie.getTarget() == null) {
+                long chased = helper.getTick() - seenAt[0];
+                report("memory: %.0f ticks", chased);
+                helper.assertTrue(chased >= ScaryZombiesConfig.MEMORY_TICKS.get() - 5 && chased <= ScaryZombiesConfig.MEMORY_TICKS.get() + 10,
+                        "Lost track after " + chased + " ticks");
+                succeed(helper, player);
+            }
+        });
+    }
+
+    /** Searching around a lead lasts searchTicks, not half of it. */
+    @GameTest(template = ARENA, batch = "search", timeoutTicks = 600)
+    public static void searchLastsTheConfiguredTicks(GameTestHelper helper) {
+        ScaryZombie zombie = zombie(helper, 20, MIDDLE);
+        Vec3 lead = helper.absoluteVec(new Vec3(20.5, GROUND, MIDDLE + 0.5));
+        long[] leadAt = {-1};
+        helper.runAfterDelay(2, () -> zombie.investigate(lead));
+        helper.onEachTick(() -> {
+            if (leadAt[0] < 0 && zombie.getLead() != null) {
+                leadAt[0] = helper.getTick();
+            } else if (leadAt[0] >= 0 && zombie.getLead() == null) {
+                long lasted = helper.getTick() - leadAt[0];
+                report("search: %.0f ticks", lasted);
+                helper.assertTrue(lasted >= ScaryZombiesConfig.SEARCH_TICKS.get() - 5 && lasted <= ScaryZombiesConfig.SEARCH_TICKS.get() + 40,
+                        "Searched for " + lasted + " ticks");
+                helper.succeed();
+            }
+        });
+    }
+
     @GameTest(template = ARENA, batch = "snowball", timeoutTicks = 300)
     public static void snowballLuresZombies(GameTestHelper helper) {
         ServerPlayer player = player(helper, 2, MIDDLE);

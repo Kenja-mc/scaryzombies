@@ -74,7 +74,8 @@ public final class ScaryZombiesMod {
             }
         });
         modBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("1")
-                .playToClient(VisibilityPayload.TYPE, VisibilityPayload.CODEC, (payload, context) -> clientVisibility = payload.percent()));
+                .playToClient(VisibilityPayload.TYPE, VisibilityPayload.CODEC,
+                        (payload, context) -> context.enqueueWork(() -> clientVisibility = payload.percent())));
         NeoForge.EVENT_BUS.addListener(Noise::onGameEvent);
         NeoForge.EVENT_BUS.addListener(VisibilityPayload::onPlayerTick);
     }

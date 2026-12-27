@@ -12,7 +12,8 @@ import org.jetbrains.annotations.Nullable;
 
 /** Targets a player the zombie senses, calls the horde, and turns a lost player into a place to search. */
 public class HuntPlayerGoal extends Goal {
-    private static final int SCAN_INTERVAL = 10;
+    /** Tries to spot a player on one check in five. Goals of a mob are checked every other tick, so that is about every ten ticks. */
+    private static final int SCAN_INTERVAL = 5;
 
     private final ScaryZombie zombie;
     @Nullable
@@ -27,7 +28,7 @@ public class HuntPlayerGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        if (zombie.getRandom().nextInt(reducedTickDelay(SCAN_INTERVAL)) != 0) {
+        if (zombie.getRandom().nextInt(SCAN_INTERVAL) != 0) {
             return false;
         }
         prey = findNearestPrey();
@@ -68,6 +69,7 @@ public class HuntPlayerGoal extends Goal {
             unseenTicks = 0;
             return true;
         }
+        // Goals of a mob are checked every other tick, so this counts half ticks to last memoryTicks.
         return ++unseenTicks <= reducedTickDelay(ScaryZombiesConfig.MEMORY_TICKS.get());
     }
 
