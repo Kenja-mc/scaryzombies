@@ -1,8 +1,3 @@
-"""Measures frame times and server tick times with vanilla and scary zombies side by side.
-
-Usage: bench.py [fps] [ticks] [players] [profile] [stress] [terrain]    Runs fps and ticks by default. Results go to /out/bench.json.
-"players" simulates a busy server. The last three also leave Java Flight Recorder files in /srv/mc/debug on the server.
-"""
 import json
 import math
 import os
@@ -20,7 +15,6 @@ ROUNDS = 2
 
 
 def crowd(kind, amount, extra="", x=8):
-    """Rows of 25 zombies in front of the player."""
     for i in range(amount):
         e2e.zombie(x + 0.5 + i // 25 * 1.5, z=(i % 25 - 12) * 1.5, tag="p", kind=kind, extra=extra)
 
@@ -56,7 +50,6 @@ def report(results, name, result):
 
 
 def fps(results):
-    """Standing crowds, so both kinds put the same picture on the screen."""
     for _ in range(ROUNDS):
         for amount in (0, 200, 500):
             for kind in (VANILLA, ZOMBIE):
@@ -70,7 +63,6 @@ def fps(results):
 
 
 def surround(kind, amount):
-    """Zombies on all sides, 7 to about 25 blocks away, so that both kinds notice the player."""
     spots = [(x * 1.5, z * 1.5) for x in range(-20, 21) for z in range(-20, 21)]
     spots = sorted((s for s in spots if math.hypot(*s) >= 7), key=lambda s: math.hypot(*s))
     for x, z in spots[:amount]:
@@ -78,7 +70,6 @@ def surround(kind, amount):
 
 
 def dodge(legs):
-    """Sprints back and forth through the middle of the crowd."""
     with held("w", "ctrl"):
         for i in range(legs):
             place(yaw=90 if i % 2 else -90)
@@ -97,7 +88,6 @@ def begin_survival():
 
 
 def ticks(results):
-    """The same crowds without a player to hunt, and then hunting one."""
     for _ in range(ROUNDS):
         for amount in (150, 300, 600):
             for kind in (VANILLA, ZOMBIE):
@@ -112,7 +102,6 @@ def ticks(results):
 
 
 def wait_until_loaded(amount, away):
-    """Waits until zombies can stand and move around the spot where each bot gets its group."""
     corners = " ".join(f"if loaded ~{away + x} ~ ~{away + z}" for x in (-20, 20) for z in (-20, 20))
     for _ in range(180):
         cmd("tag @a remove ready", f"execute as @a[name=!Survivor] at @s {corners} run tag @s add ready")
@@ -123,7 +112,6 @@ def wait_until_loaded(amount, away):
 
 
 def players(results):
-    """Many players far apart, sprinting in circles in the rain. Zombies hunt them, or stand too far away and only look for them."""
     for amount, away in ((10, 0), (40, 0), (40, 80)):
         for kind in (VANILLA, ZOMBIE):
             reset()
@@ -141,7 +129,6 @@ def players(results):
                 reached.append(e2e.count("@a[tag=near]"))
                 time.sleep(1)
             left = e2e.count("@e[tag=p]")
-            # A few vanilla zombies burn before the rain starts.
             assert min(zombies, left) > amount * 24, f"zombies are missing: {zombies} arrived and {left} are left of {amount * 25}"
             result = {**tick_times(), "zombies": zombies, "players_with_a_zombie_close": f"{sum(reached) / len(reached):.1f} of {amount}"}
             cmd("jfr stop")
@@ -150,13 +137,11 @@ def players(results):
 
 
 def on_pillar():
-    """In plain sight, but out of reach, so that every path fails."""
     cmd(f"fill 0 {GROUND} 0 0 {GROUND + 5} 0 stone", f"tp {PLAYER} 0.5 {GROUND + 6} 0.5")
     time.sleep(9)
 
 
 def loud_behind_walls():
-    """Never seen, but heard all the time."""
     cmd(f"fill -5 {GROUND} -5 5 {GROUND + 5} 5 stone hollow")
     with held("w", "ctrl", "space"):
         for i in range(9):
@@ -165,7 +150,6 @@ def loud_behind_walls():
 
 
 def stress(results):
-    """Situations that make mobs plan paths over and over."""
     for amount in (300, 600):
         for situation in (on_pillar, loud_behind_walls):
             for kind in (VANILLA, ZOMBIE):
@@ -179,8 +163,7 @@ def stress(results):
 
 
 def terrain(results):
-    """Crowds on generated land. Needs LEVEL_TYPE=minecraft:normal and no ARENA_Y."""
-    cmd("gamerule doMobSpawning false", "time set 6000", "difficulty normal")
+    cmd("gamerule spawn_mobs false", "time set 6000", "difficulty normal")
     for amount in (150, 300, 600):
         for kind in (VANILLA, ZOMBIE):
             cmd("kill @e[type=!player]", f"gamemode spectator {PLAYER}", f"spreadplayers 0 0 0 5 false {PLAYER}")
@@ -202,7 +185,6 @@ def terrain(results):
 
 
 def profile(results):
-    """Records where the server spends its time. Kept apart, because recording costs time itself."""
     for kind in (VANILLA, ZOMBIE):
         start_hunt(kind, 300)
         begin_survival()
@@ -222,12 +204,14 @@ def main():
     cmd.connect()
     if os.environ.get("ARENA_Y"):
         e2e.build_platform()
-    e2e.client.jvm_args = "-XX:StartFlightRecording=settings=profile,maxsize=200m,dumponexit=true,filename=/out/client.jfr"
+    jfr_args = GAME / "jfr.args"
+    jfr_args.write_text("-XX:StartFlightRecording=settings=profile,maxsize=200m,dumponexit=true,filename=/out/client.jfr\n")
+    e2e.client.jvm_args = f"@{jfr_args}"
     e2e.client.start()
     results = {}
     try:
         e2e.client.wait_joined()
-        cmd("gamerule maxEntityCramming 0")
+        cmd("gamerule max_entity_cramming 0")
         time.sleep(10)
         print(next(line for line in FRAMES.read_text().splitlines() if line.startswith("gpu,")), flush=True)
         for part in parts:

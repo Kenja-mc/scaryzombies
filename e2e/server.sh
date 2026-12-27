@@ -1,5 +1,4 @@
 #!/bin/sh
-# Runs the server in a loop, so a test can restart it with the "stop" command.
 set -e
 mkdir -p /srv/mc && cd /srv/mc
 cp -r /opt/server/. .
@@ -18,6 +17,7 @@ difficulty=normal
 gamemode=survival
 online-mode=false
 enforce-secure-profile=false
+white-list=false
 enable-rcon=true
 rcon.password=e2e
 spawn-protection=0

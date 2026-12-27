@@ -1,11 +1,9 @@
-# See "End-to-end tests" in the README.
 x-common: &common
   build:
     context: .
     args:
       NEO_VERSION: ${NEO_VERSION:-26.4.1.7-beta}
   image: scaryzombies-e2e:${NEO_VERSION:-26.4.1.7-beta}
-  # Hard limits, so a test can never starve the desktop. If memory still runs out, these processes are killed first.
   cpu_shares: 128
   pids_limit: 2000
   oom_score_adj: 1000
@@ -36,9 +34,11 @@ services:
       ARENA_Y: ${ARENA_Y:-}
       GPU: ${GPU:-}
       MAX_FPS: ${MAX_FPS:-}
+      SDL_VIDEODRIVER: x11
+      ALSOFT_DRIVERS: "null"
     devices:
       - /dev/dri
-    cap_add: [SYS_PTRACE]  # Mesa compares GPU file handles with kcmp().
+    cap_add: [SYS_PTRACE]
     volumes:
       - ../build/libs:/jar:ro
       - ../build/bench:/bench:ro
