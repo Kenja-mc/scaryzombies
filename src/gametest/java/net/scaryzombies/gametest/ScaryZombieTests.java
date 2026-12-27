@@ -75,7 +75,7 @@ public final class ScaryZombieTests {
             new Test("snowball_lures_zombies", ScaryZombieTests::snowballLuresZombies, 300),
             new Test("only_sprinting_footsteps_and_open_landings_make_noise", ScaryZombieTests::onlySprintingFootstepsAndOpenLandingsMakeNoise, 100),
             new Test("wool_silences_steps_and_stops_noise", ScaryZombieTests::woolSilencesStepsAndStopsNoise, 100),
-            new Test("rain_hides_players_in_the_open_but_not_under_a_roof", ScaryZombieTests::rainHidesPlayersInTheOpenButNotUnderARoof, 100, true),
+            new Test("rain_hides_players_in_the_open_but_not_under_a_roof", ScaryZombieTests::rainHidesPlayersInTheOpenButNotUnderARoof, 400, true),
             new Test("config_sets_strength_of_new_zombies_only", ScaryZombieTests::configSetsStrengthOfNewZombiesOnly, 100),
             new Test("zombie_hunts_the_visible_player_and_not_the_nearer_hidden_one", ScaryZombieTests::zombieHuntsTheVisiblePlayerAndNotTheNearerHiddenOne, 200),
             new Test("spotting_a_player_calls_the_horde", ScaryZombieTests::spottingAPlayerCallsTheHorde, 300),
@@ -100,7 +100,7 @@ public final class ScaryZombieTests {
                     ? event.registerEnvironment(ScaryZombiesMod.id(test.name()), new TestEnvironmentDefinition.Weather(TestEnvironmentDefinition.Weather.Type.RAIN))
                     : event.registerEnvironment(ScaryZombiesMod.id(test.name()));
             TestData<Holder<TestEnvironmentDefinition<?>>> data = new TestData<>(environment, Level.OVERWORLD, ScaryZombiesMod.id(ARENA),
-                    test.timeoutTicks(), test.rain() ? 40 : 0, true, Rotation.NONE, false, 1, 1, test.rain(), 0);
+                    test.timeoutTicks(), 0, true, Rotation.NONE, false, 1, 1, test.rain(), 0);
             event.registerTest(ScaryZombiesMod.id(test.name()),
                     new FunctionGameTestInstance(ResourceKey.create(Registries.TEST_FUNCTION, ScaryZombiesMod.id(test.name())), data));
         }
@@ -401,9 +401,11 @@ public final class ScaryZombieTests {
         ServerPlayer player = player(helper, 4, MIDDLE);
         walk(player);
         ScaryZombie zombie = statue(helper, 34, MIDDLE);
-        new Looks(helper, zombie, player)
+        GameTestSequence rain = helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(helper.getLevel().isRainingAt(player.blockPosition()), "It is not raining on the player"));
+        new Looks(helper, zombie, player, rain)
+                .check(false, "walking at 30 blocks in the rain", () -> { })
                 .check(true, "walking at 30 blocks under a roof", () -> helper.setBlock(4, GROUND + 4, MIDDLE, Blocks.STONE))
-                .check(false, "walking at 30 blocks in the rain", () -> helper.setBlock(4, GROUND + 4, MIDDLE, Blocks.AIR))
                 .succeed();
     }
 
