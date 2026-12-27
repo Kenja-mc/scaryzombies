@@ -19,7 +19,7 @@ Made for multiplayer: the server decides everything, and in our benchmark 1000 z
 
 The bar with the eye in the bottom left corner shows how visible you are. A full bar is a sprint in daylight.
 
-They ignore fire and sunlight, but not lava. They replace vanilla zombies in natural spawns. Spawners and structures are unchanged.
+They ignore fire and sunlight, but not lava. They replace vanilla zombies in natural spawns. Spawners, structures and zombie horsemen are unchanged.
 
 ## Settings
 
@@ -40,13 +40,15 @@ Needs Java 25.
 ./gradlew runClient
 ```
 
+Do not commit AI-generated code comments. CI rejects every code comment, because it cannot tell who wrote one.
+
 ### End-to-end tests
 
 `e2e/` plays the released jar in two containers: a dedicated server, and a real client driven by key and mouse input.
 Results, screenshots and a recording land in `e2e/out`. The first run downloads Minecraft.
 
 ```bash
-./gradlew build && cd e2e
+./gradlew clean build && cd e2e
 docker compose run --build --rm client                                            # every scenario
 docker compose run --rm client python3 -u /e2e/e2e.py glass_does_not_hide_you     # one scenario
 docker compose down -v                                                            # do this after every new build
@@ -63,11 +65,21 @@ Nothing opens on your screen, and `compose.yaml` caps memory and CPU. Set these 
 
 ### Benchmarks
 
-`e2e/bench.py` compares vanilla and scary zombies: frame times, tick times, and situations that are hard on pathfinding.
-Its docstring lists the parts.
+`e2e/bench.py` compares vanilla and scary zombies. Results go to `e2e/out/bench.json`. Name the parts to run, or get the first two:
+
+| Part | Measures |
+|---|---|
+| `fps` | Frame times with standing crowds |
+| `ticks` | Tick times with idle and hunting crowds |
+| `players` | Tick times of a busy server with up to 40 simulated players |
+| `stress` | Crowds that cannot reach the player they see or hear |
+| `terrain` | Crowds on generated land. Needs `LEVEL_TYPE=minecraft:normal` and no `ARENA_Y` |
+| `profile` | Nothing by itself. Records where the server spends its time |
+
+`players`, `stress`, `terrain` and `profile` leave Java Flight Recorder files in `/srv/mc/debug` in the server container.
 
 ```bash
-./gradlew build benchJar && cd e2e
+./gradlew clean build benchJar && cd e2e
 BENCH=1 GPU=egl0 MAX_FPS=260 docker compose run --build --rm client python3 -u /e2e/bench.py fps ticks players stress
 docker compose down -v
 ```
