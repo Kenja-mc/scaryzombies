@@ -11,17 +11,11 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.scaryzombies.entity.ai.Senses;
 
-/**
- * Tells a client how visible its player is, for the visibility bar. The server decides, because its config may differ.
- *
- * @param percent 100 is a player who sprints in daylight
- */
 public record VisibilityPayload(int percent) implements CustomPacketPayload {
     public static final Type<VisibilityPayload> TYPE = new Type<>(ScaryZombiesMod.id("visibility"));
     static final StreamCodec<ByteBuf, VisibilityPayload> CODEC = ByteBufCodecs.VAR_INT.map(VisibilityPayload::new, VisibilityPayload::percent);
     private static final int SEND_INTERVAL = 4;
 
-    // Only the server thread uses this. A respawned player is a new object, so it gets a fresh value.
     private static final Map<ServerPlayer, Integer> LAST_SENT = new WeakHashMap<>();
 
     static void onPlayerTick(PlayerTickEvent.Post event) {
@@ -29,7 +23,7 @@ public record VisibilityPayload(int percent) implements CustomPacketPayload {
             return;
         }
         double most = Math.max(ScaryZombiesConfig.SPRINTING.get(), ScaryZombiesConfig.STANDING.get());
-        int percent = most == 0.0 ? 0 : (int) Math.round(Math.min(1.0, Senses.visibility(null, player) / most) * 100.0);
+        int percent = (int) Math.round(Math.min(1.0, Senses.visibility(null, player) / most) * 100.0);
         Integer last = LAST_SENT.put(player, percent);
         if (last == null || last != percent) {
             PacketDistributor.sendToPlayer(player, new VisibilityPayload(percent));

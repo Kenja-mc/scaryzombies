@@ -7,16 +7,13 @@ version = mod_version
 group = mod_group_id
 base.archivesName = "${mod_id}-neoforge-${minecraft_version}"
 
-// Minecraft 26.x ships Java 25.
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 sourceSets {
-    // In-game AI tests: loaded by the dev runs, left out of the released jar.
     gametest {
         compileClasspath += main.output
         runtimeClasspath += main.output
     }
-    // Frame-time recorder and simulated players for e2e/bench.py. Built as their own jar, and never released.
     bench
 }
 

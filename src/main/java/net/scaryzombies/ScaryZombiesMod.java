@@ -47,7 +47,6 @@ public final class ScaryZombiesMod {
     public static final DeferredItem<SpawnEggItem> SPAWN_EGG = ITEMS.registerItem("scary_zombie_spawn_egg",
             SpawnEggItem::new, properties -> properties.spawns(SCARY_ZOMBIE.get()));
 
-    /** How visible the server says this client's player is, in percent. Only used on the client. */
     public static int clientVisibility;
 
     static {

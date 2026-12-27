@@ -8,15 +8,12 @@ import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.Vec3;
 import net.scaryzombies.entity.ScaryZombie;
 
-/**
- * The vanilla zombie attack, but it runs straight at a target that is close. Vanilla follows a path to where the target was
- * and pauses there before it plans again, so it never catches someone who simply walks away.
- */
 public class ChaseGoal extends ZombieAttackGoal {
     private static final double STRAIGHT_RUN_RANGE = 4.0;
     private static final double TOUCHING = 1.0;
 
     private final double speed;
+    private boolean runningStraight;
 
     public ChaseGoal(ScaryZombie zombie, double speed) {
         super(zombie, speed, true);
@@ -27,13 +24,19 @@ public class ChaseGoal extends ZombieAttackGoal {
     public void tick() {
         super.tick();
         LivingEntity target = mob.getTarget();
-        if (target != null && canRunStraightAt(target)) {
+        if (target == null) {
+            return;
+        }
+        if (canRunStraightAt(target)) {
+            runningStraight = true;
             mob.getNavigation().stop();
             mob.getMoveControl().setWantedPosition(target.getX(), target.getY(), target.getZ(), speed);
+        } else if (runningStraight) {
+            runningStraight = false;
+            mob.getNavigation().moveTo(target, speed);
         }
     }
 
-    /** True if the target is near, on the same level, in sight, and every block on the way is safe to walk on. */
     private boolean canRunStraightAt(LivingEntity target) {
         double distance = mob.distanceTo(target);
         if (distance > STRAIGHT_RUN_RANGE || distance < TOUCHING || mob.getBlockY() != target.getBlockY()

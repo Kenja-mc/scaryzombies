@@ -1,12 +1,12 @@
 package net.scaryzombies.bench;
 
 import com.mojang.authlib.GameProfile;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
@@ -27,7 +27,6 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
-/** Test-only. "/bots 40" adds 40 players who sprint in circles, spread over the world. "/bots 0" removes them. */
 @Mod("scaryzombies_bench")
 public final class Bots {
     private static final int SPACING = 160;
@@ -45,11 +44,11 @@ public final class Bots {
     public Bots() {
         NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, event -> event.getDispatcher().register(Commands.literal("bots")
                 .requires(Commands.hasPermission(PERMISSION_CHECK))
-                .then(Commands.argument("amount", IntegerArgumentType.integer(0, 200)).executes(context -> {
+                .then(Commands.argument("amount", IntegerArgument.integer(0, 200)).executes(context -> {
                     MinecraftServer server = context.getSource().getServer();
                     bots.forEach(bot -> server.getPlayerList().remove(bot.player));
                     bots.clear();
-                    int amount = IntegerArgumentType.getInteger(context, "amount");
+                    int amount = IntegerArgument.getInteger(context, "amount");
                     for (int i = 0; i < amount; i++) {
                         bots.add(join(server, i));
                     }

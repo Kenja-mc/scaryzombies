@@ -1,5 +1,6 @@
 package net.scaryzombies.bench;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.nio.file.Files;
@@ -9,9 +10,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.common.NeoForge;
-import org.lwjgl.opengl.GL11;
 
-/** Test-only. Writes the length of every in-world frame to frames.csv, for e2e/bench.py. */
 @Mod(value = "scaryzombies_bench", dist = Dist.CLIENT)
 public final class FrameRecorder {
     private final PrintWriter out = new PrintWriter(Files.newBufferedWriter(Path.of("frames.csv")));
@@ -29,12 +28,12 @@ public final class FrameRecorder {
         }
         long now = System.nanoTime();
         if (lastFrame == 0) {
-            out.println("gpu," + GL11.glGetString(GL11.GL_RENDERER));
+            var info = RenderSystem.getDevice().getDeviceInfo();
+            out.println("gpu," + info.backendName() + " " + info.name());
         } else {
             out.println(System.currentTimeMillis() + "," + (now - lastFrame) / 1000);
         }
         if (now - lastFlush > 500_000_000L) {
-            // Rendered and total entities, to prove a scene was really drawn.
             var minecraft = Minecraft.getInstance();
             int rendered = minecraft.gameRenderer.gameRenderState().levelRenderState.lastEntityRenderStateCount;
             out.println("entities," + rendered + "/" + minecraft.level.getEntityCount());

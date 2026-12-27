@@ -9,7 +9,6 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.common.ModConfigSpec.BooleanValue;
 import net.scaryzombies.ScaryZombiesMod;
 
-/** An eye and a bar in the bottom left corner that show how far away zombies can see you. Full is a sprint in daylight. */
 final class VisibilityBar {
     static final Identifier ID = ScaryZombiesMod.id("visibility_bar");
     static final BooleanValue SHOW;
@@ -35,7 +34,7 @@ final class VisibilityBar {
 
     static void render(GuiGraphicsExtractor graphics) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.gui.hud.isHidden() || !SHOW.get() || minecraft.gameMode == null || !minecraft.gameMode.canHurtPlayer()) {
+        if (minecraft.gui.hud.isHidden() || !SHOW.get() || !minecraft.gameMode.canHurtPlayer()) {
             return;
         }
         float visibility = ScaryZombiesMod.clientVisibility / 100.0F;

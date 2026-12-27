@@ -7,10 +7,6 @@ import net.scaryzombies.ScaryZombiesConfig;
 import net.scaryzombies.entity.ScaryZombie;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * Wanders as part of a group. The zombie with the lowest entity id nearby leads and the others drift towards it,
- * so groups form, merge and replace a dead leader without any stored state.
- */
 public class HordeWanderGoal extends RandomStrollGoal {
     private static final double CLOSE_TO_LEADER = 5.0;
 

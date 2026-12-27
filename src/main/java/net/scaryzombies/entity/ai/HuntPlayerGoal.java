@@ -10,9 +10,7 @@ import net.scaryzombies.ScaryZombiesConfig;
 import net.scaryzombies.entity.ScaryZombie;
 import org.jetbrains.annotations.Nullable;
 
-/** Targets a player the zombie senses, calls the horde, and turns a lost player into a place to search. */
 public class HuntPlayerGoal extends Goal {
-    /** Tries to spot a player on one check in five. Goals of a mob are checked every other tick, so that is about every ten ticks. */
     private static final int SCAN_INTERVAL = 5;
 
     private final ScaryZombie zombie;
@@ -69,7 +67,6 @@ public class HuntPlayerGoal extends Goal {
             unseenTicks = 0;
             return true;
         }
-        // Goals of a mob are checked every other tick, so this counts half ticks to last memoryTicks.
         return ++unseenTicks <= reducedTickDelay(ScaryZombiesConfig.MEMORY_TICKS.get());
     }
 

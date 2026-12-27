@@ -38,19 +38,15 @@ import net.scaryzombies.entity.ai.HuntPlayerGoal;
 import net.scaryzombies.entity.ai.InvestigateGoal;
 import org.jetbrains.annotations.Nullable;
 
-/** A zombie that hunts by sight, sound and smell, and searches for players it has lost. */
 public class ScaryZombie extends Zombie {
     private static final int ARROW_SLOWNESS_TICKS = 60;
 
-    /** The place this zombie wants to search, or null if it has no clue where a player is. */
     @Nullable
     private Vec3 lead;
 
     public ScaryZombie(EntityType<? extends ScaryZombie> type, Level level) {
         super(type, level);
-        // Vanilla zombies path around water, which makes any pond a safe spot.
         setPathfindingMalus(PathType.WATER, 0.0F);
-        // Saved values and summon commands are applied after this, so they win over the config.
         getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(ScaryZombiesConfig.SIGHT_RANGE.get());
         getAttribute(Attributes.MAX_HEALTH).setBaseValue(ScaryZombiesConfig.HEALTH.get());
         getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(ScaryZombiesConfig.DAMAGE.get());
@@ -59,12 +55,10 @@ public class ScaryZombie extends Zombie {
 
     public static AttributeSupplier.Builder createAttributes() {
         return Monster.createMonsterAttributes()
-                // The config sets the real range. This value only limits how long a zombie may search for one path.
                 .add(Attributes.FOLLOW_RANGE, 35.0)
                 .add(Attributes.MOVEMENT_SPEED, 0.35)
                 .add(Attributes.WATER_MOVEMENT_EFFICIENCY, 0.5)
                 .add(Attributes.ARMOR, 2.0)
-                // Vanilla reinforcements are plain zombies that appear from nowhere. Scary zombies call real ones instead.
                 .add(Attributes.SPAWN_REINFORCEMENTS_CHANCE, 0.0);
     }
 
@@ -76,7 +70,6 @@ public class ScaryZombie extends Zombie {
         goalSelector.addGoal(7, new HordeWanderGoal(this, ScaryZombiesConfig.WANDER_SPEED.get()));
         goalSelector.addGoal(8, new RandomLookAroundGoal(this));
 
-        // Player attacks are left out: they give the zombie a lead (see onHurt), not perfect knowledge of the attacker.
         targetSelector.addGoal(1, new HurtByTargetGoal(this, Player.class));
         targetSelector.addGoal(2, new HuntPlayerGoal(this));
         targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, AbstractVillager.class, false));
@@ -87,13 +80,10 @@ public class ScaryZombie extends Zombie {
         return new HordeNavigation(this, level);
     }
 
-    /** True if this zombie still has to wait for its turn to plan a path. */
     public boolean isPathPostponed() {
-        // While riding a mob, this is the navigation of that mob.
         return getNavigation() instanceof HordeNavigation navigation && navigation.wasPostponed();
     }
 
-    /** Sends the zombie to search a position. Ignored while it is already attacking something. */
     public void investigate(Vec3 position) {
         if (getTarget() == null) {
             lead = position;
@@ -128,7 +118,6 @@ public class ScaryZombie extends Zombie {
         }
     }
 
-    /** Fire does nothing, but lava still kills. */
     @Override
     public boolean isInvulnerableTo(ServerLevel level, DamageSource source) {
         return super.isInvulnerableTo(level, source) || source.is(DamageTypeTags.IS_FIRE) && !source.is(DamageTypes.LAVA);
@@ -139,7 +128,6 @@ public class ScaryZombie extends Zombie {
         return super.finalizeSpawn(level, difficulty, spawnType, new ZombieGroupData(false, false));
     }
 
-    /** Skips vanilla's random "leader" bonuses, which can more than double the follow range and so break stealth. */
     @Override
     protected void handleAttributes(float difficulty, EntitySpawnReason spawnType) {
     }
@@ -154,7 +142,6 @@ public class ScaryZombie extends Zombie {
         return false;
     }
 
-    /** Vanilla zombies turn into frostbites in powder snow. */
     @Override
     protected boolean convertsWhenFreezing() {
         return false;
