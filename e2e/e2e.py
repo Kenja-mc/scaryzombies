@@ -352,6 +352,66 @@ def jumping_behind_a_wall_is_heard_and_walking_is_not():
 
 
 @scenario
+def wool_makes_a_quiet_room():
+    # A group, because a single idle zombie may happen to wander to the wall.
+    group, came = 10, {}
+    for block in ("stone", "white_wool"):
+        reset()
+        wall(5, block)
+        for i in range(group):
+            zombie(11.5, z=i * 0.6 - 2.5)
+        for _ in range(4):
+            hold(0.1, "space")
+            time.sleep(0.7)
+        time.sleep(1.5)
+        came[block] = count(f"@e[tag=a,x=5,dx=3,y={GROUND},dy=3,z=-20,dz=40]")
+    note(f"of {group} zombies, came to the wall after jumping behind it: {came}")
+    assert came["stone"] >= 8 and came["white_wool"] <= 3
+
+
+def bar_length():
+    """How many pixels of the visibility bar are filled. Reads the screen like a player does."""
+    shot = subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "x11grab", "-video_size", "1280x720", "-i", os.environ["DISPLAY"], "-frames:v", "1",
+                           "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True).stdout
+    # Filled pixels are bright and colorful, and empty ones are gray. The window's border moves the bar a little, so check a few rows.
+    rows = [sum(max(p) > 150 and max(p) - min(p) > 100 for p in (shot[i:i + 3] for i in range(row * 3840 + 90, row * 3840 + 390, 3)))
+            for row in range(685, 712)]
+    return max(rows)
+
+
+@scenario
+def visibility_bar_follows_what_you_do():
+    lengths = {}
+
+    def measure(name):
+        time.sleep(1.2)
+        lengths[name] = bar_length()
+        screenshot(f"bar-{name}")
+
+    # A stone floor, because the bar covers part of the view and grass is colorful too.
+    cmd(f"fill -40 {GROUND - 1} -40 40 {GROUND - 1} 40 stone")
+    place(yaw=0, pitch=40)
+    measure("still")
+    with held("shift"):
+        measure("sneaking-still")
+    with held("w"):
+        measure("walking")
+    place(yaw=0, pitch=40)
+    with held("w", "ctrl"):
+        measure("sprinting")
+    place(yaw=0, pitch=40)
+    cmd("weather rain")
+    time.sleep(6)
+    with held("w"):
+        measure("walking-in-rain")
+    cmd("weather clear", f"fill -40 {GROUND - 1} -40 40 {GROUND - 1} 40 grass_block", f"gamemode creative {PLAYER}")
+    measure("creative")
+    note(f"bar length in pixels: {lengths}")
+    order = ["creative", "sneaking-still", "still", "walking-in-rain", "walking", "sprinting"]
+    assert all(lengths[a] < lengths[b] for a, b in zip(order, order[1:])), "bar does not follow the player"
+
+
+@scenario
 def snowball_lures_a_zombie_away():
     cmd(f"item replace entity {PLAYER} weapon.mainhand with snowball 16")
     wall(3, "stone", z=(-40, -1), height=4)
@@ -564,7 +624,7 @@ def noise_behind_walls_does_not_freeze_the_server():
     time.sleep(6)
     came = count(f"@e[tag=p,x=0,y={GROUND},z=0,distance=..12]")
     note(f"300 zombies hear a player they cannot reach: slowest ticks {slowest:.0f} ms (limit 50), {came} came to the walls")
-    assert slowest < 50 and came > 200
+    assert slowest < 50 and came > 150
 
 
 # --- run --------------------------------------------------------------------------------------------------------

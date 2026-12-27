@@ -1,7 +1,7 @@
 """Measures frame times and server tick times with vanilla and scary zombies side by side.
 
-Usage: bench.py [fps] [ticks] [profile] [stress] [terrain]    Runs fps and ticks by default. Results go to /out/bench.json.
-The last three also leave Java Flight Recorder files in /srv/mc/debug on the server.
+Usage: bench.py [fps] [ticks] [players] [profile] [stress] [terrain]    Runs fps and ticks by default. Results go to /out/bench.json.
+"players" simulates a busy server. The last three also leave Java Flight Recorder files in /srv/mc/debug on the server.
 """
 import json
 import math
@@ -111,6 +111,44 @@ def ticks(results):
                 report(results, f"hunt {amount} {name}", {**result, **frame_times(1)})
 
 
+def wait_until_loaded(amount, away):
+    """Waits until zombies can stand and move around the spot where each bot gets its group."""
+    corners = " ".join(f"if loaded ~{away + x} ~ ~{away + z}" for x in (-20, 20) for z in (-20, 20))
+    for _ in range(180):
+        cmd("tag @a remove ready", f"execute as @a[name=!Survivor] at @s {corners} run tag @s add ready")
+        if e2e.count("@a[tag=ready]") == amount:
+            return
+        time.sleep(1)
+    raise AssertionError("the land around the bots did not load")
+
+
+def players(results):
+    """Many players far apart, sprinting in circles in the rain. Zombies hunt them, or stand too far away and only look for them."""
+    for amount, away in ((10, 0), (40, 0), (40, 80)):
+        for kind in (VANILLA, ZOMBIE):
+            reset()
+            cmd("weather rain", f"gamemode spectator {PLAYER}", f"bots {amount}")
+            wait_until_loaded(amount, away)
+            for i in range(25):
+                x, z = i % 5 * 3 - 6 + away, i // 5 * 3 - 6 + away
+                cmd(f'execute at @a[name=!Survivor] run summon {kind} ~{x} ~ ~{z} {{PersistenceRequired:1b,Tags:["p"]}}')
+            zombies = e2e.count("@e[tag=p]")
+            time.sleep(10)
+            reached = []
+            cmd("jfr start")
+            for _ in range(10):
+                cmd("tag @a remove near", "execute as @a[name=!Survivor] at @s if entity @e[tag=p,distance=..6] run tag @s add near")
+                reached.append(e2e.count("@a[tag=near]"))
+                time.sleep(1)
+            left = e2e.count("@e[tag=p]")
+            # A few vanilla zombies burn before the rain starts.
+            assert min(zombies, left) > amount * 24, f"zombies are missing: {zombies} arrived and {left} are left of {amount * 25}"
+            result = {**tick_times(), "zombies": zombies, "players_with_a_zombie_close": f"{sum(reached) / len(reached):.1f} of {amount}"}
+            cmd("jfr stop")
+            report(results, f"players {amount} {'idle ' if away else ''}{kind.split(':')[1]}", result)
+            cmd("bots 0", "weather clear")
+
+
 def on_pillar():
     """In plain sight, but out of reach, so that every path fails."""
     cmd(f"fill 0 {GROUND} 0 0 {GROUND + 5} 0 stone", f"tp {PLAYER} 0.5 {GROUND + 6} 0.5")
@@ -178,7 +216,7 @@ def main():
     parts = sys.argv[1:] or ["fps", "ticks"]
     e2e.start_display()
     e2e.prepare_client()
-    for jar in (GAME / "mods").glob("frame-recorder*"):
+    for jar in (GAME / "mods").glob("bench-tools*"):
         jar.unlink()
     shutil.copy(next(e2e.Path("/bench").glob("*.jar")), GAME / "mods")
     cmd.connect()
@@ -193,7 +231,7 @@ def main():
         time.sleep(10)
         print(next(line for line in FRAMES.read_text().splitlines() if line.startswith("gpu,")), flush=True)
         for part in parts:
-            {"fps": fps, "ticks": ticks, "profile": profile, "stress": stress, "terrain": terrain}[part](results)
+            {"fps": fps, "ticks": ticks, "players": players, "profile": profile, "stress": stress, "terrain": terrain}[part](results)
     finally:
         e2e.client.stop()
         (OUT / "bench.json").write_text(json.dumps(results, indent=2))

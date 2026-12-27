@@ -15,7 +15,7 @@ sourceSets {
         compileClasspath += main.output
         runtimeClasspath += main.output
     }
-    // Frame-time recorder for e2e/bench.py. Built as its own jar, and never released.
+    // Frame-time recorder and simulated players for e2e/bench.py. Built as their own jar, and never released.
     bench
 }
 
@@ -65,7 +65,7 @@ jar {
 
 tasks.register('benchJar', Jar) {
     from sourceSets.bench.output
-    archiveBaseName = 'frame-recorder'
+    archiveBaseName = 'bench-tools'
     destinationDirectory = layout.buildDirectory.dir('bench')
 }
 

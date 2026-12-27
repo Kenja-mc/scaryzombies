@@ -19,8 +19,10 @@ services:
     memswap_limit: 3500m
     environment:
       LEVEL_TYPE: ${LEVEL_TYPE:-}
+      BENCH: ${BENCH:-}
     volumes:
       - ../build/libs:/jar:ro
+      - ../build/bench:/bench:ro
       - ${PACK:-no-pack}:/pack:ro
       - ./out:/out
   client:

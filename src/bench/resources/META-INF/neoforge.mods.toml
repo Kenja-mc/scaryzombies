@@ -5,4 +5,4 @@ license = "Unlicense"
 [[mods]]
 modId = "scaryzombies_bench"
 version = "1"
-displayName = "ScaryZombies frame recorder"
+displayName = "ScaryZombies benchmark tools"

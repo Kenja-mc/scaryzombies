@@ -8,6 +8,7 @@ if [ -f /pack/pack.toml ]; then
 else
     mkdir -p mods && cp /jar/*.jar mods/
 fi
+[ -z "$BENCH" ] || cp /bench/*.jar mods/
 echo eula=true > eula.txt
 echo "-Xmx2500M" > user_jvm_args.txt
 cat > server.properties <<EOF
