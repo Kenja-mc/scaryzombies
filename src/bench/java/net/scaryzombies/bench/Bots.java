@@ -14,6 +14,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.permissions.PermissionCheck;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.GameType;
@@ -33,6 +35,7 @@ public final class Bots {
     private static final double CIRCLE = 10.0;
     private static final double SPRINT = 5.612 / 20.0;
     private static final int TICKS_PER_STEP = 6;
+    private static final PermissionCheck PERMISSION_CHECK = new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER);
 
     private record Bot(ServerPlayer player, EmbeddedChannel channel, Vec3 center) {
     }
@@ -41,7 +44,7 @@ public final class Bots {
 
     public Bots() {
         NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, event -> event.getDispatcher().register(Commands.literal("bots")
-                .requires(source -> source.hasPermission(2))
+                .requires(Commands.hasPermission(PERMISSION_CHECK))
                 .then(Commands.argument("amount", IntegerArgumentType.integer(0, 200)).executes(context -> {
                     MinecraftServer server = context.getSource().getServer();
                     bots.forEach(bot -> server.getPlayerList().remove(bot.player));
@@ -62,14 +65,14 @@ public final class Bots {
         BlockPos column = new BlockPos((index % PER_ROW + 1) * SPACING, 0, (index / PER_ROW - 2) * SPACING);
         level.getChunk(column);
         BlockPos place = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, column);
-        Vec3 center = place.getBottomCenter();
+        Vec3 center = Vec3.atBottomCenterOf(place);
         player.setPos(center);
         Connection connection = new Connection(PacketFlow.SERVERBOUND);
         EmbeddedChannel channel = new EmbeddedChannel(connection);
         server.getPlayerList().placeNewPlayer(connection, player, cookie);
-        player.teleportTo(level, center.x, center.y, center.z, 0, 0);
+        player.snapTo(center, 0, 0);
         player.setGameMode(GameType.SURVIVAL);
-        player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, MobEffectInstance.INFINITE_DURATION, 4));
+        player.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, MobEffectInstance.INFINITE_DURATION, 4));
         return new Bot(player, channel, center);
     }
 

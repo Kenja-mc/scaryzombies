@@ -2,8 +2,13 @@ package net.scaryzombies;
 
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.Holder;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.util.random.Weighted;
+import net.minecraft.util.random.WeightedList;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.MobSpawnSettings.SpawnerData;
@@ -21,10 +26,18 @@ public record ReplaceSpawnsBiomeModifier(EntityType<?> replace, EntityType<?> wi
     ).apply(instance, ReplaceSpawnsBiomeModifier::new));
 
     @Override
-    public void modify(Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
+    public void modify(RegistryAccess registries, Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
         if (phase == Phase.AFTER_EVERYTHING) {
-            builder.getMobSpawnSettings().getSpawner(replace.getCategory()).replaceAll(
-                    spawn -> spawn.type == replace ? new SpawnerData(with, spawn.getWeight(), spawn.minCount, spawn.maxCount) : spawn);
+            WeightedList.Builder<SpawnerData> spawner = builder.getMobSpawnSettings().getSpawner(replace.getCategory());
+            if (spawner == null) {
+                return;
+            }
+            List<Weighted<SpawnerData>> swapped = new ArrayList<>();
+            for (Weighted<SpawnerData> spawn : spawner.getList()) {
+                swapped.add(spawn.value().type() == replace ? spawn.map(data -> new SpawnerData(with, data.count())) : spawn);
+            }
+            spawner.removeIf(spawn -> true);
+            spawner.addAll(swapped);
         }
     }
 

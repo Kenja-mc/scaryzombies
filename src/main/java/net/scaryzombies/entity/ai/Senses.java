@@ -1,5 +1,6 @@
 package net.scaryzombies.entity.ai;
 
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
@@ -33,7 +34,7 @@ public final class Senses {
     /** How visible the player is. 1.0 is a player walking in daylight. Without a zombie, this is what any zombie would see. */
     public static double visibility(@Nullable ScaryZombie zombie, Player player) {
         // Covers invisibility and other mods' changes. Vanilla's own sneaking factor is taken out, as the config sets that.
-        double visibility = player.getVisibilityPercent(zombie);
+        double visibility = player.getVisibilityPercent((ServerLevel) player.level(), zombie);
         if (player.isDiscrete()) {
             visibility /= 0.8;
         }
@@ -51,7 +52,7 @@ public final class Senses {
         if (player.getKnownMovement().horizontalDistanceSqr() < MOVING_SPEED_SQR) {
             visibility *= ScaryZombiesConfig.MOTIONLESS.get();
         }
-        if (player.level().isNight()) {
+        if (player.level().isDarkOutside()) {
             visibility *= ScaryZombiesConfig.NIGHT.get();
         }
         if (player.level().isRainingAt(player.blockPosition())) {

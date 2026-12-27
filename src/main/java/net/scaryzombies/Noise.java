@@ -64,8 +64,8 @@ public final class Noise {
 
     /** Wool between a noise and a zombie stops the noise. Like a warden, this goes from the middle of one block to another. */
     private static boolean isBehindWool(ScaryZombie zombie, Vec3 noise) {
-        Vec3 from = BlockPos.containing(noise).getCenter();
-        Vec3 to = BlockPos.containing(zombie.getEyePosition()).getCenter();
+        Vec3 from = Vec3.atCenterOf(BlockPos.containing(noise));
+        Vec3 to = Vec3.atCenterOf(BlockPos.containing(zombie.getEyePosition()));
         ClipBlockStateContext line = new ClipBlockStateContext(from, to, block -> block.is(BlockTags.OCCLUDES_VIBRATION_SIGNALS));
         return zombie.level().isBlockInLine(line).getType() == HitResult.Type.BLOCK;
     }

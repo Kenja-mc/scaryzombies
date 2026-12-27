@@ -35,7 +35,9 @@ public final class FrameRecorder {
         }
         if (now - lastFlush > 500_000_000L) {
             // Rendered and total entities, to prove a scene was really drawn.
-            out.println("entities," + Minecraft.getInstance().levelRenderer.getEntityStatistics());
+            var minecraft = Minecraft.getInstance();
+            int rendered = minecraft.gameRenderer.gameRenderState().levelRenderState.lastEntityRenderStateCount;
+            out.println("entities," + rendered + "/" + minecraft.level.getEntityCount());
             out.flush();
             lastFlush = now;
         }

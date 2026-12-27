@@ -3,8 +3,8 @@ x-common: &common
   build:
     context: .
     args:
-      NEO_VERSION: ${NEO_VERSION:-21.1.235}
-  image: scaryzombies-e2e:${NEO_VERSION:-21.1.235}
+      NEO_VERSION: ${NEO_VERSION:-26.4.1.7-beta}
+  image: scaryzombies-e2e:${NEO_VERSION:-26.4.1.7-beta}
   # Hard limits, so a test can never starve the desktop. If memory still runs out, these processes are killed first.
   cpu_shares: 128
   pids_limit: 2000

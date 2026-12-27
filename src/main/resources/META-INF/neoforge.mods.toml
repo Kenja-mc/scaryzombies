@@ -1,5 +1,3 @@
-modLoader="javafml"
-loaderVersion="[1,)"
 license="Unlicense"
 issueTrackerURL="https://github.com/Kenja-mc/scaryzombies/issues"
 
@@ -8,7 +6,7 @@ modId="scaryzombies"
 version="${mod_version}"
 displayName="ScaryZombies"
 displayURL="https://github.com/Kenja-mc/scaryzombies"
-logoFile="scaryzombies_icon.png"
+iconFile="scaryzombies_icon.png"
 authors="Kenja-mc"
 description='''
 Fast zombies that hunt by sight, sound and smell, and roam in hordes. Inspired by Shotbow's MineZ.

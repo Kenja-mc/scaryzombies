@@ -9,8 +9,8 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -20,11 +20,10 @@ import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.monster.Monster;
-import net.minecraft.world.entity.monster.Zombie;
-import net.minecraft.world.entity.npc.AbstractVillager;
+import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.entity.npc.villager.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.AbstractArrow;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.gameevent.GameEvent;
@@ -111,9 +110,9 @@ public class ScaryZombie extends Zombie {
     }
 
     @Override
-    public boolean hurt(DamageSource source, float amount) {
-        boolean hurt = super.hurt(source, amount);
-        if (hurt && level() instanceof ServerLevel level) {
+    public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+        boolean hurt = super.hurtServer(level, source, amount);
+        if (hurt) {
             onHurt(level, source);
         }
         return hurt;
@@ -121,7 +120,7 @@ public class ScaryZombie extends Zombie {
 
     private void onHurt(ServerLevel level, DamageSource source) {
         if (source.getDirectEntity() instanceof AbstractArrow) {
-            addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, ARROW_SLOWNESS_TICKS, 1));
+            addEffect(new MobEffectInstance(MobEffects.SLOWNESS, ARROW_SLOWNESS_TICKS, 1));
         }
         if (source.getEntity() instanceof Player player && canAttack(player)) {
             investigate(player.position());
@@ -131,18 +130,18 @@ public class ScaryZombie extends Zombie {
 
     /** Fire does nothing, but lava still kills. */
     @Override
-    public boolean isInvulnerableTo(DamageSource source) {
-        return super.isInvulnerableTo(source) || source.is(DamageTypeTags.IS_FIRE) && !source.is(DamageTypes.LAVA);
+    public boolean isInvulnerableTo(ServerLevel level, DamageSource source) {
+        return super.isInvulnerableTo(level, source) || source.is(DamageTypeTags.IS_FIRE) && !source.is(DamageTypes.LAVA);
     }
 
     @Override
-    public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty, MobSpawnType spawnType, @Nullable SpawnGroupData groupData) {
+    public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty, EntitySpawnReason spawnType, @Nullable SpawnGroupData groupData) {
         return super.finalizeSpawn(level, difficulty, spawnType, new ZombieGroupData(false, false));
     }
 
     /** Skips vanilla's random "leader" bonuses, which can more than double the follow range and so break stealth. */
     @Override
-    protected void handleAttributes(float difficulty) {
+    protected void handleAttributes(float difficulty, EntitySpawnReason spawnType) {
     }
 
     @Override
@@ -151,12 +150,13 @@ public class ScaryZombie extends Zombie {
     }
 
     @Override
-    protected boolean supportsBreakDoorGoal() {
+    protected boolean convertsInWater() {
         return false;
     }
 
+    /** Vanilla zombies turn into frostbites in powder snow. */
     @Override
-    protected boolean convertsInWater() {
+    protected boolean convertsWhenFreezing() {
         return false;
     }
 
@@ -168,11 +168,6 @@ public class ScaryZombie extends Zombie {
     @Override
     public boolean canPickUpLoot() {
         return false;
-    }
-
-    @Override
-    protected ItemStack getSkull() {
-        return ItemStack.EMPTY;
     }
 
     @Override

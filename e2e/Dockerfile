@@ -1,5 +1,5 @@
 # One image for both roles: a dedicated NeoForge server and a real client on a virtual display.
-FROM eclipse-temurin:21-jre-noble
+FROM eclipse-temurin:25-jre-noble
 # VirtualGL renders the virtual display on a real GPU.
 ADD https://github.com/VirtualGL/virtualgl/releases/download/3.1.5/virtualgl_3.1.5_amd64.deb /tmp/virtualgl.deb
 RUN apt-get update && apt-get install -y --no-install-recommends \

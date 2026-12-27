@@ -2,19 +2,18 @@ package net.scaryzombies;
 
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.SpawnPlacementTypes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.item.CreativeModeTabs;
-import net.minecraft.world.item.Item;
+import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
-import net.neoforged.neoforge.common.DeferredSpawnEggItem;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.world.BiomeModifier;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
@@ -32,22 +31,21 @@ import net.scaryzombies.entity.ScaryZombie;
 public final class ScaryZombiesMod {
     public static final String MOD_ID = "scaryzombies";
 
-    private static final DeferredRegister<EntityType<?>> ENTITY_TYPES = DeferredRegister.create(Registries.ENTITY_TYPE, MOD_ID);
+    private static final DeferredRegister.Entities ENTITY_TYPES = DeferredRegister.createEntities(MOD_ID);
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MOD_ID);
     private static final DeferredRegister<MapCodec<? extends BiomeModifier>> BIOME_MODIFIERS =
             DeferredRegister.create(NeoForgeRegistries.Keys.BIOME_MODIFIER_SERIALIZERS, MOD_ID);
 
-    public static final DeferredHolder<EntityType<?>, EntityType<ScaryZombie>> SCARY_ZOMBIE = ENTITY_TYPES.register("scary_zombie",
-            () -> EntityType.Builder.of(ScaryZombie::new, MobCategory.MONSTER)
+    public static final DeferredHolder<EntityType<?>, EntityType<ScaryZombie>> SCARY_ZOMBIE = ENTITY_TYPES.registerEntityType("scary_zombie",
+            ScaryZombie::new, MobCategory.MONSTER, (factory, category) -> EntityType.Builder.of(factory, category)
                     .sized(0.6F, 1.95F)
                     .eyeHeight(1.74F)
                     .passengerAttachments(2.0125F)
                     .ridingOffset(-0.7F)
-                    .clientTrackingRange(8)
-                    .build("scary_zombie"));
+                    .clientTrackingRange(8));
 
-    public static final DeferredItem<DeferredSpawnEggItem> SPAWN_EGG = ITEMS.register("scary_zombie_spawn_egg",
-            () -> new DeferredSpawnEggItem(SCARY_ZOMBIE, 0x3B4A34, 0x7A1414, new Item.Properties()));
+    public static final DeferredItem<SpawnEggItem> SPAWN_EGG = ITEMS.registerItem("scary_zombie_spawn_egg",
+            SpawnEggItem::new, properties -> properties.spawns(SCARY_ZOMBIE.get()));
 
     /** How visible the server says this client's player is, in percent. Only used on the client. */
     public static int clientVisibility;
@@ -60,7 +58,7 @@ public final class ScaryZombiesMod {
         ENTITY_TYPES.register(modBus);
         ITEMS.register(modBus);
         BIOME_MODIFIERS.register(modBus);
-        container.registerConfig(ModConfig.Type.COMMON, ScaryZombiesConfig.SPEC);
+        container.registerConfig(ModConfig.Type.LOCAL, ScaryZombiesConfig.SPEC);
 
         modBus.addListener(EntityAttributeCreationEvent.class,
                 event -> event.put(SCARY_ZOMBIE.get(), ScaryZombie.createAttributes().build()));
@@ -80,7 +78,7 @@ public final class ScaryZombiesMod {
         NeoForge.EVENT_BUS.addListener(VisibilityPayload::onPlayerTick);
     }
 
-    public static ResourceLocation id(String path) {
-        return ResourceLocation.fromNamespaceAndPath(MOD_ID, path);
+    public static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath(MOD_ID, path);
     }
 }

@@ -1,13 +1,14 @@
 plugins {
     id 'java-library'
-    id 'net.neoforged.moddev' version '2.0.151'
+    id 'net.neoforged.moddev' version '2.0.152'
 }
 
 version = mod_version
 group = mod_group_id
 base.archivesName = "${mod_id}-neoforge-${minecraft_version}"
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+// Minecraft 26.x ships Java 25.
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 sourceSets {
     // In-game AI tests: loaded by the dev runs, left out of the released jar.
@@ -23,11 +24,6 @@ neoForge {
     version = project.neo_version
     addModdingDependenciesTo sourceSets.gametest
     addModdingDependenciesTo sourceSets.bench
-
-    parchment {
-        mappingsVersion = project.parchment_mappings_version
-        minecraftVersion = project.minecraft_version
-    }
 
     mods {
         "${mod_id}" {

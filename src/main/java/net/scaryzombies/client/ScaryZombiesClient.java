@@ -5,21 +5,27 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
-import net.neoforged.neoforge.client.event.EntityRenderersEvent;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
+import net.neoforged.neoforge.client.gui.VanillaHudLayers;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+import net.neoforged.neoforge.client.registries.DependentDeferredRegister;
 import net.scaryzombies.ScaryZombiesMod;
 
 @Mod(value = ScaryZombiesMod.MOD_ID, dist = Dist.CLIENT)
 public final class ScaryZombiesClient {
+    private static final DependentDeferredRegister.EntityRenderers ENTITY_RENDERERS =
+            DependentDeferredRegister.createEntityRenderers(ScaryZombiesMod.MOD_ID);
+
+    static {
+        ENTITY_RENDERERS.registerRenderer(ScaryZombiesMod.SCARY_ZOMBIE, ScaryZombieRenderer::new);
+    }
+
     public ScaryZombiesClient(IEventBus modBus, ModContainer container) {
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         container.registerConfig(ModConfig.Type.CLIENT, VisibilityBar.SPEC);
-        modBus.addListener(RegisterGuiLayersEvent.class,
-                event -> event.registerAbove(VanillaGuiLayers.HOTBAR, VisibilityBar.ID, VisibilityBar::render));
-        modBus.addListener(EntityRenderersEvent.RegisterRenderers.class,
-                event -> event.registerEntityRenderer(ScaryZombiesMod.SCARY_ZOMBIE.get(), ScaryZombieRenderer::new));
+        ENTITY_RENDERERS.register(modBus);
+        modBus.addListener(RegisterHudLayersEvent.class,
+                event -> event.registerAbove(VanillaHudLayers.HOTBAR, VisibilityBar.ID, VisibilityBar::render));
     }
 }

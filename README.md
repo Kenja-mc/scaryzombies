@@ -3,7 +3,7 @@
 Fast zombies that hunt by sight, sound and smell, and roam in hordes. Inspired by Shotbow's MineZ, and made for the
 [Shattered Stars](https://github.com/Kenja-mc/shattered_stars) modpack.
 
-Runs on NeoForge for Minecraft 1.21.1. It must be installed on both the server and the client.
+Runs on NeoForge for Minecraft 26.4.1. It must be installed on both the server and the client.
 Made for multiplayer: the server decides everything, and in our benchmark 1000 zombies hunting 40 players cost about as much as vanilla zombies.
 
 ## What the zombies do
@@ -25,14 +25,14 @@ They ignore fire and sunlight, but not lava. They replace vanilla zombies in nat
 
 | To change | Edit |
 |---|---|
-| Health, damage, sight, smell, memory, horde and speed | `config/scaryzombies-common.toml`, or Mods > ScaryZombies > Config in game |
+| Health, damage, sight, smell, memory, horde and speed | `config/scaryzombies-local.toml`, or Mods > ScaryZombies > Config in game |
 | Hide the visibility bar | `config/scaryzombies-client.toml`, or the same screen in game |
 | How far each noise carries | Data map [`scaryzombies:loudness`](src/main/resources/data/scaryzombies/data_maps/game_event/loudness.json), from a datapack |
 | Natural spawns | Biome modifier [`scaryzombies:replace_zombies`](src/main/resources/data/scaryzombies/neoforge/biome_modifier/replace_zombies.json). Override it with `{"type": "neoforge:none"}` to keep vanilla zombies |
 
 ## Development
 
-Needs Java 21.
+Needs Java 25.
 
 ```bash
 ./gradlew build               # jar in build/libs
@@ -72,14 +72,3 @@ BENCH=1 GPU=egl0 MAX_FPS=260 docker compose run --build --rm client python3 -u /
 docker compose down -v
 ```
 
-### Porting to 26.1.2
-
-A trial compile against NeoForge 26.1.2.130 showed what has to change:
-
-- **Package and class renames:** `ResourceLocation`, `Zombie`, `AbstractVillager`, `AbstractArrow`, `MobSpawnType`, `MOVEMENT_SLOWDOWN`.
-- **`entity/ai`:** only `Level.isNight()`.
-- **`ScaryZombie`:** the `hurt`, `isInvulnerableTo`, `handleAttributes`, `supportsBreakDoorGoal` and `getSkull` overrides.
-- **`ScaryZombiesMod`:** entity type and spawn egg registration.
-- **`ReplaceSpawnsBiomeModifier`:** the spawner list type.
-- **`ScaryZombieRenderer`:** render states.
-- **Game tests:** registration. The annotations are gone since 1.21.5.
