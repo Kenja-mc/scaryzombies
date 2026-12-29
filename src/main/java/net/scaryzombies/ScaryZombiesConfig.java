@@ -23,11 +23,14 @@ public final class ScaryZombiesConfig {
     }
 
     public static final IntValue WINDUP_TICKS = BUILDER
-            .comment("How long a zombie raises its arms before it hits. 20 ticks are one second. Read when a zombie loads.")
+            .comment("How long a zombie raises its arms before it hits. 20 ticks are one second.")
             .defineInRange("windupTicks", 12, 0, 60);
     public static final DoubleValue REACH = BUILDER
-            .comment("How far a hit reaches, in blocks from the zombie's body to yours. The default matches the arms you see. Against a player who stands still, a zombie comes to half of this before it attacks.")
+            .comment("How far a hit reaches, in blocks from the zombie's body to yours. The default matches the arms you see.")
             .defineInRange("reach", 0.7, 0.0, 4.0);
+    public static final DoubleValue START_RANGE = BUILDER
+            .comment("How close a zombie comes before it raises its arms, in blocks. The smaller it is compared to reach, the farther you must step to dodge. Never more than reach. A moving player is attacked from the full reach.")
+            .defineInRange("startRange", 0.6, 0.0, 4.0);
     public static final IntValue MAX_LAG_TICKS = BUILDER
             .comment("Zombies account for the ping of a player, so you are judged by what you saw. This is the most they account for. 0 turns it off.")
             .defineInRange("maxLagTicks", 6, 0, 20);

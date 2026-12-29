@@ -5,6 +5,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.SwingAnimationType;
 import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.level.pathfinder.PathType;
@@ -18,12 +19,14 @@ import org.jetbrains.annotations.Nullable;
 final class Windup {
     private static final double MOVING_SPEED_SQR = 0.001;
     private static final double COMING_CLOSER = -0.5;
+    private static final double GROUND_FRICTION = 0.46;
 
     private final ScaryZombie zombie;
     private final double speed;
     @Nullable
     private LivingEntity target;
     private Vec3 heading = Vec3.ZERO;
+    private double pace;
     private AABB seenBody;
     private int ticks;
     private int strikeTick;
@@ -46,6 +49,7 @@ final class Windup {
         landTick = strikeTick + Lag.ticks(target);
         seenBody = zombie.getBoundingBox();
         heading = headingAfter(target);
+        pace = Math.min(speed, Math.sqrt(target.getKnownMovement().horizontalDistance() * GROUND_FRICTION) / zombie.getAttributeValue(Attributes.MOVEMENT_SPEED));
         zombie.getNavigation().stop();
         zombie.swing(InteractionHand.MAIN_HAND, new SwingAnimation(SwingAnimationType.WHACK, Math.round(length / ScaryZombie.STRIKE_AT)));
         zombie.playSound(SoundEvents.HUSK_AMBIENT, 0.7F, 1.4F);
@@ -74,7 +78,7 @@ final class Windup {
         }
         Vec3 next = zombie.position().add(heading);
         if (WalkNodeEvaluator.getPathTypeStatic(zombie, BlockPos.containing(next)) == PathType.WALKABLE) {
-            zombie.getMoveControl().setWantedPosition(next.x, next.y, next.z, speed);
+            zombie.getMoveControl().setWantedPosition(next.x, next.y, next.z, pace);
         }
     }
 

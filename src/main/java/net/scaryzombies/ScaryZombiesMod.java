@@ -76,6 +76,7 @@ public final class ScaryZombiesMod {
                         (payload, context) -> context.enqueueWork(() -> clientVisibility = payload.percent())));
         NeoForge.EVENT_BUS.addListener(Noise::onGameEvent);
         NeoForge.EVENT_BUS.addListener(VisibilityPayload::onPlayerTick);
+        NeoForge.EVENT_BUS.addListener(AttackCommand::register);
     }
 
     public static Identifier id(String path) {

@@ -34,6 +34,30 @@ They ignore fire and sunlight, but not lava. They replace vanilla zombies in nat
 | How far each noise carries | Data map [`scaryzombies:loudness`](src/main/resources/data/scaryzombies/data_maps/game_event/loudness.json), from a datapack |
 | Natural spawns | Biome modifier [`scaryzombies:replace_zombies`](src/main/resources/data/scaryzombies/neoforge/biome_modifier/replace_zombies.json). Override it with `{"type": "neoforge:none"}` to keep vanilla zombies |
 
+### Tuning attacks during a playtest
+
+Operators can change attacks on a running server. A change applies to every zombie from its next attack, and it is saved to the config file.
+
+| Command | Effect |
+|---|---|
+| `/scaryzombies attack` | Show the current values |
+| `/scaryzombies attack windupTicks <ticks>` | How long they raise their arms before the hit |
+| `/scaryzombies attack reach <blocks>` | How far the hit reaches |
+| `/scaryzombies attack startRange <blocks>` | How close they come before they start. Closer means you must step farther to dodge |
+| `/scaryzombies attack maxLagTicks <ticks>` | The most ping they make up for |
+| `/scaryzombies attack reset` | Back to the defaults |
+
+The defaults come from the `reactions` and `fights` benchmarks. A player who starts to step away within about 430 ms dodges most hits, with 0 to 200 ms ping.
+Bots cannot tell if that is fun, so try these against each other, without telling players which one is on:
+
+| Variant | Commands after a `reset` | Compared to the default |
+|---|---|---|
+| A | none | Most players can dodge |
+| B | `windupTicks 10` | Only quick players dodge |
+| C | `windupTicks 14` | More time, less danger |
+
+Ask after each: did you see the hit coming, did any hit feel unfair, and were you scared?
+
 ## Development
 
 Needs Java 25.
@@ -75,12 +99,16 @@ Nothing opens on your screen, and `compose.yaml` caps memory and CPU. Set these 
 |---|---|
 | `attacks` | Warning before a hit, and the gap you see when it lands, for a player who stands, dodges or runs. `PINGS=0,100,200` sets the simulated pings |
 | `vanilla_attacks` | The same with vanilla zombies |
+| `reactions` | Hits for every reaction time, as `ticks: hits/swings`, for a player who steps back, steps aside, or turns while walking away |
+| `fights` | Hits taken and time to win with an iron sword, against 1 and 3 zombies |
 | `fps` | Frame times with standing crowds |
 | `ticks` | Tick times with idle and hunting crowds |
 | `players` | Tick times of a busy server with up to 40 simulated players |
 | `stress` | Crowds that cannot reach the player they see or hear |
 | `terrain` | Crowds on generated land. Needs `LEVEL_TYPE=minecraft:normal` and no `ARENA_Y` |
 | `profile` | Nothing by itself. Records where the server spends its time |
+
+`ATTACKS="12:0.7:0.6 10:0.7:0.6"` sets the windup, reach and start range that `reactions` and `fights` try. `vanilla` is also possible for `fights`.
 
 `players`, `stress`, `terrain` and `profile` leave Java Flight Recorder files in `/srv/mc/debug` in the server container.
 

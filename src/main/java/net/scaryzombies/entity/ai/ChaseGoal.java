@@ -19,9 +19,10 @@ public class ChaseGoal extends MeleeAttackGoal {
     private final double speed;
     private final Windup windup;
     private boolean runningStraight;
+    private int readyAt;
 
     public ChaseGoal(ScaryZombie zombie, double speed) {
-        super(zombie, speed, true, Math.max(MIN_RECOVERY, TICKS_PER_ATTACK - ScaryZombiesConfig.WINDUP_TICKS.get()));
+        super(zombie, speed, true);
         this.zombie = zombie;
         this.speed = speed;
         this.windup = new Windup(zombie, speed);
@@ -34,9 +35,13 @@ public class ChaseGoal extends MeleeAttackGoal {
     }
 
     @Override
+    protected boolean isTimeToAttack() {
+        return mob.tickCount >= readyAt;
+    }
+
+    @Override
     protected void checkAndPerformAttack(LivingEntity target) {
         if (canPerformAttack(target)) {
-            resetAttackCooldown();
             windup.start(target);
         }
     }
@@ -45,6 +50,9 @@ public class ChaseGoal extends MeleeAttackGoal {
     public void tick() {
         if (windup.isActive()) {
             windup.tick();
+            if (!windup.isActive()) {
+                readyAt = mob.tickCount + Math.max(MIN_RECOVERY, TICKS_PER_ATTACK - ScaryZombiesConfig.WINDUP_TICKS.get());
+            }
             return;
         }
         super.tick();

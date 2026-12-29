@@ -18,6 +18,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
@@ -71,6 +72,7 @@ public final class ScaryZombieTests {
             new Test("zombie_reaches_and_hurts_the_player", ScaryZombieTests::zombieReachesAndHurtsThePlayer, 200),
             new Test("a_hit_lands_only_after_the_windup", ScaryZombieTests::aHitLandsOnlyAfterTheWindup, 200),
             new Test("stepping_away_during_the_windup_dodges_the_hit", ScaryZombieTests::steppingAwayDuringTheWindupDodgesTheHit, 200),
+            new Test("commands_change_the_attack_of_living_zombies", ScaryZombieTests::commandsChangeTheAttackOfLivingZombies, 300),
             new Test("a_thin_wall_stops_a_hit", ScaryZombieTests::aThinWallStopsAHit, 200),
             new Test("walking_away_does_not_save_the_player", ScaryZombieTests::walkingAwayDoesNotSaveThePlayer, 300),
             new Test("close_zombie_goes_around_lava_instead_of_through_it", ScaryZombieTests::closeZombieGoesAroundLavaInsteadOfThroughIt, 200),
@@ -233,6 +235,33 @@ public final class ScaryZombieTests {
         duringWindup(helper, zombie, 7, () -> player.setPos(player.position().add(-0.9, 0, 0)), () -> {
             helper.assertTrue(player.getLastHurtByMob() == null, "Hit a player who stepped away");
             succeed(helper, player);
+        });
+    }
+
+    private static void commandsChangeTheAttackOfLivingZombies(GameTestHelper helper) {
+        ServerPlayer player = player(helper, 6, MIDDLE);
+        ScaryZombie zombie = zombie(helper, 26, MIDDLE);
+        MinecraftServer server = helper.getLevel().getServer();
+        long[] swungAt = {-1};
+        helper.runAfterDelay(1, () -> {
+            for (String change : List.of("windupTicks 4", "reach 2.5", "startRange 2")) {
+                server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "scaryzombies attack " + change);
+                server.getCommands().performPrefixedCommand(player.createCommandSourceStack(), "scaryzombies attack reset");
+            }
+        });
+        helper.onEachTick(() -> {
+            if (swungAt[0] < 0 && zombie.isSwinging()) {
+                swungAt[0] = helper.getTick();
+                double gap = Math.abs(zombie.getX() - player.getX()) - 0.6;
+                helper.assertTrue(gap > 1 && gap <= 2, "Attacked from " + gap + " blocks");
+            }
+            if (player.getLastHurtByMob() == zombie) {
+                long warning = helper.getTick() - swungAt[0];
+                server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "scaryzombies attack reset");
+                helper.assertTrue(warning >= 4 && warning < 10, "Hit after a warning of " + warning + " ticks");
+                helper.assertTrue(ScaryZombiesConfig.REACH.get().equals(ScaryZombiesConfig.REACH.getDefault()), "Reset did not work");
+                succeed(helper, player);
+            }
         });
     }
 

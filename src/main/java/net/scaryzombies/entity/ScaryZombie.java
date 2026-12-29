@@ -89,7 +89,7 @@ public class ScaryZombie extends Zombie {
     public boolean isWithinMeleeAttackRange(LivingEntity target) {
         Vec3 movement = Lag.unseenMovement(this, target);
         double reach = ScaryZombiesConfig.REACH.get();
-        return isInReach(getBoundingBox(), target.getBoundingBox().move(movement), movement.equals(Vec3.ZERO) ? reach / 2.0 : reach);
+        return isInReach(getBoundingBox(), target.getBoundingBox().move(movement), movement.equals(Vec3.ZERO) ? Math.min(reach, ScaryZombiesConfig.START_RANGE.get()) : reach);
     }
 
     public static boolean isInReach(AABB body, AABB other, double reach) {
