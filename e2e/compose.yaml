@@ -35,6 +35,7 @@ services:
       GPU: ${GPU:-}
       MAX_FPS: ${MAX_FPS:-}
       PINGS: ${PINGS:-0,100,200}
+      ATTACKS: ${ATTACKS:-}
       SDL_VIDEODRIVER: x11
       ALSOFT_DRIVERS: "null"
     devices:

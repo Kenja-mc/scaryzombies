@@ -13,9 +13,10 @@ from e2e import GAME, GROUND, OUT, PLAYER, ZOMBIE, cmd, held, place, reset
 VANILLA = "minecraft:zombie"
 FRAMES = GAME / "frames.csv"
 ATTACKS = GAME / "attacks.csv"
-DODGE = GAME / "dodge.txt"
+PLAN = GAME / "dodge.txt"
 ROUNDS = 2
 WINDUP = 13
+SETTINGS = os.environ.get("ATTACKS", "").split() or ["12:0.7:0.6"]
 PINGS = [int(ping) for ping in os.environ.get("PINGS", "0,100,200").split(",")]
 
 
@@ -191,7 +192,7 @@ def terrain(results):
 
 def attack_log(start):
     rows = [line.split(",") for line in ATTACKS.read_text().splitlines()[start:-1]]
-    return [(int(tick), float(gap), int(swing), int(hurt)) for tick, gap, swing, hurt in rows]
+    return [(int(tick), float(gap), int(swing), int(hurt), int(reaction)) for tick, gap, swing, hurt, reaction in rows]
 
 
 def summarize(rows):
@@ -217,7 +218,7 @@ def attacks(results, kind=ZOMBIE):
             for _ in range(4):
                 reset()
                 cmd("weather rain", f"effect give {PLAYER} resistance 60 4 true")
-                DODGE.write_text(behaviour)
+                PLAN.write_text(f"{behaviour} 5 5 17")
                 away = behaviour.endswith("-away")
                 place(yaw=90 if away else -90)
                 e2e.zombie(4.5 if away else 6.5, kind=kind)
@@ -226,9 +227,80 @@ def attacks(results, kind=ZOMBIE):
                     time.sleep(11)
                 rows += attack_log(seen)
             report(results, f"attacks {ping}ms {behaviour} {kind.split(':')[1]}", summarize(rows))
-        DODGE.write_text("")
+        PLAN.write_text("")
     shutil.copy(ATTACKS, OUT)
     e2e.network.ping = 0.0
+
+
+def configure(setting):
+    if setting in ("vanilla", "as-is"):
+        return 0
+    windup, reach, start = setting.split(":")
+    cmd("scaryzombies attack reset", f"scaryzombies attack windupTicks {windup}", f"scaryzombies attack reach {reach}",
+        f"scaryzombies attack startRange {start}")
+    return int(windup)
+
+
+def lines_logged():
+    return len(ATTACKS.read_text().splitlines())
+
+
+def outcomes(rows):
+    starts = [i for i, row in enumerate(rows) if row[2] == 0]
+    for start, end in zip(starts, starts[1:]):
+        yield rows[start + 1][4], any(rows[i][3] > rows[i - 1][3] for i in range(start + 1, end))
+
+
+def reactions(results):
+    for ping in PINGS:
+        e2e.network.ping = ping / 1000
+        if ping:
+            time.sleep(90)
+        for setting in SETTINGS:
+            for behaviour in ("back", "side", "turn"):
+                windup = configure(setting)
+                PLAN.write_text(f"{behaviour} 1 {windup + 1} {windup + 4}")
+                tally = {}
+                for _ in range(10):
+                    reset()
+                    cmd("weather rain", f"effect give {PLAYER} resistance 60 4 true")
+                    logged = lines_logged()
+                    if behaviour == "turn":
+                        place(x=40.5, yaw=90)
+                    e2e.zombie(44.5 if behaviour == "turn" else 4.5)
+                    time.sleep(12)
+                    for reaction, hit in outcomes(attack_log(logged)):
+                        hits, swings = tally.get(reaction, (0, 0))
+                        tally[reaction] = hits + hit, swings + 1
+                PLAN.write_text("")
+                report(results, f"reactions {ping}ms {setting} {behaviour}", {k: f"{h}/{n}" for k, (h, n) in sorted(tally.items())})
+        PLAN.write_text("")
+    e2e.network.ping = 0.0
+
+
+def fights(results):
+    for setting in SETTINGS:
+        kind = VANILLA if setting == "vanilla" else ZOMBIE
+        windup = configure(setting)
+        for behaviour in ("fight-stand", "fight-back"):
+            for amount in (1, 3):
+                taken, seconds = [], []
+                for _ in range(12):
+                    reset()
+                    cmd("weather rain", f"effect give {PLAYER} resistance 90 4 true", f"item replace entity {PLAYER} weapon.mainhand with iron_sword")
+                    PLAN.write_text(f"{behaviour} 6 12 {max(windup, 12) + 4}")
+                    for i in range(amount):
+                        e2e.zombie(8.5, z=i * 2 + 0.5, tag="p", kind=kind)
+                    logged, start = lines_logged(), time.time()
+                    while e2e.count("@e[tag=p]") and time.time() - start < 60:
+                        time.sleep(0.1)
+                    seconds.append(time.time() - start)
+                    rows = attack_log(logged)
+                    taken.append(sum(rows[i][3] > rows[i - 1][3] for i in range(1, len(rows))))
+                    PLAN.write_text("")
+                report(results, f"fight {setting} {behaviour} {amount}", {
+                    "hits_taken": round(statistics.mean(taken), 2), "spread": round(statistics.stdev(taken), 2),
+                    "seconds": round(statistics.mean(seconds), 1), "unfinished": sum(s >= 60 for s in seconds), "all": taken})
 
 
 def profile(results):
@@ -264,7 +336,7 @@ def main():
         time.sleep(10)
         print(next(line for line in FRAMES.read_text().splitlines() if line.startswith("gpu,")), flush=True)
         for part in parts:
-            {"attacks": attacks, "vanilla_attacks": vanilla_attacks, "fps": fps, "ticks": ticks, "players": players, "profile": profile, "stress": stress, "terrain": terrain}[part](results)
+            {"attacks": attacks, "vanilla_attacks": vanilla_attacks, "reactions": reactions, "fights": fights, "fps": fps, "ticks": ticks, "players": players, "profile": profile, "stress": stress, "terrain": terrain}[part](results)
     finally:
         e2e.client.stop()
         (OUT / "bench.json").write_text(json.dumps(results, indent=2))
