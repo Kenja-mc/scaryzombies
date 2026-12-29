@@ -1,12 +1,14 @@
 import json
 import math
 import os
+import queue
 import re
 import shutil
 import socket
 import struct
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -62,10 +64,52 @@ class Rcon:
 cmd = Rcon()
 
 
+class DelayedServer:
+    def __init__(self):
+        self.ping = 0.0
+
+    def start(self):
+        listener = socket.create_server(("127.0.0.1", 25565))
+        threading.Thread(target=self._accept, args=(listener,), daemon=True).start()
+
+    def _accept(self, listener):
+        while True:
+            player, _ = listener.accept()
+            server = socket.create_connection(("server", 25565))
+            for source, sink in ((player, server), (server, player)):
+                source.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                waiting = queue.Queue()
+                threading.Thread(target=self._receive, args=(source, waiting), daemon=True).start()
+                threading.Thread(target=self._deliver, args=(waiting, sink), daemon=True).start()
+
+    def _receive(self, source, waiting):
+        data = True
+        while data:
+            try:
+                data = source.recv(65536)
+            except OSError:
+                data = b""
+            waiting.put((time.monotonic() + self.ping / 2, data))
+
+    @staticmethod
+    def _deliver(waiting, sink):
+        while True:
+            due, data = waiting.get()
+            time.sleep(max(0.0, due - time.monotonic()))
+            try:
+                if not data:
+                    sink.shutdown(socket.SHUT_RDWR)
+                    return
+                sink.sendall(data)
+            except OSError:
+                return
+
+
 class Client:
     def __init__(self):
         self.process = None
         self.jvm_args = ""
+        self.host = "server"
 
     def start(self, with_mod=True):
         for jar in (GAME / "mods").glob("scaryzombies*.jar"):
@@ -76,7 +120,7 @@ class Client:
         self.log = open(LOG, "w")
         gpu = ["vglrun", "-d", os.environ["GPU"]] if os.environ.get("GPU") else []
         args = [*gpu, "portablemc", "start", "--main-dir", "/opt/client", "--mc-dir", str(GAME), "--jvm", shutil.which("java"),
-                "--jvm-arg=-Xmx3G", "--resolution", "1280x720", "-u", "Survivor", "--join-server", "server", f"neoforge::{os.environ['NEO_VERSION']}"]
+                "--jvm-arg=-Xmx3G", "--resolution", "1280x720", "-u", "Survivor", "--join-server", self.host, f"neoforge::{os.environ['NEO_VERSION']}"]
         if self.jvm_args:
             args.insert(-1, f"--jvm-arg={self.jvm_args}")
         self.process = subprocess.Popen(args, stdout=self.log, stderr=subprocess.STDOUT)
@@ -102,6 +146,7 @@ class Client:
         self.process.wait(30)
 
 
+network = DelayedServer()
 client = Client()
 
 
@@ -266,7 +311,7 @@ def sprinting_draws_a_zombie_from_55_blocks():
     zombie(55.5)
     place(yaw=0)
     before = gap()
-    hold(5, "w", "ctrl")
+    hold(7, "w", "ctrl")
     after = gap()
     straight = math.hypot(55, pos(PLAYER)[2])
     note(f"gap went from {before:.0f} to {after:.0f} blocks; it would be {straight:.0f} with an idle zombie")

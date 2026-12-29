@@ -3,6 +3,7 @@ import math
 import os
 import re
 import shutil
+import statistics
 import sys
 import time
 
@@ -11,7 +12,11 @@ from e2e import GAME, GROUND, OUT, PLAYER, ZOMBIE, cmd, held, place, reset
 
 VANILLA = "minecraft:zombie"
 FRAMES = GAME / "frames.csv"
+ATTACKS = GAME / "attacks.csv"
+DODGE = GAME / "dodge.txt"
 ROUNDS = 2
+WINDUP = 13
+PINGS = [int(ping) for ping in os.environ.get("PINGS", "0,100,200").split(",")]
 
 
 def crowd(kind, amount, extra="", x=8):
@@ -184,6 +189,48 @@ def terrain(results):
     e2e.screenshot("bench-terrain")
 
 
+def attack_log(start):
+    rows = [line.split(",") for line in ATTACKS.read_text().splitlines()[start:-1]]
+    return [(int(tick), float(gap), int(swing), int(hurt)) for tick, gap, swing, hurt in rows]
+
+
+def summarize(rows):
+    swings = [i for i, row in enumerate(rows) if row[2] == 0]
+    hits = [i for i in range(1, len(rows)) if rows[i][3] > rows[i - 1][3]]
+    warnings = [rows[i][2] for i in hits]
+    gaps = [rows[max(0, i - max(0, rows[i][2] - WINDUP))][1] for i in hits]
+    return {"swings": len(swings), "hits": len(hits), "warning_ticks": statistics.median(warnings) if hits else None,
+            "seen_gap": round(statistics.median(gaps), 2) if hits else None, "worst_seen_gap": round(max(gaps), 2) if hits else None}
+
+
+def vanilla_attacks(results):
+    attacks(results, VANILLA)
+
+
+def attacks(results, kind=ZOMBIE):
+    for ping in PINGS:
+        e2e.network.ping = ping / 1000
+        if ping:
+            time.sleep(90)
+        for behaviour in ("stand", "back", "side", "walk-away", "sprint-away"):
+            rows = []
+            for _ in range(4):
+                reset()
+                cmd("weather rain", f"effect give {PLAYER} resistance 60 4 true")
+                DODGE.write_text(behaviour)
+                away = behaviour.endswith("-away")
+                place(yaw=90 if away else -90)
+                e2e.zombie(4.5 if away else 6.5, kind=kind)
+                seen = len(ATTACKS.read_text().splitlines())
+                with held(*{"walk-away": ("w",), "sprint-away": ("w", "ctrl")}.get(behaviour, ())):
+                    time.sleep(11)
+                rows += attack_log(seen)
+            report(results, f"attacks {ping}ms {behaviour} {kind.split(':')[1]}", summarize(rows))
+        DODGE.write_text("")
+    shutil.copy(ATTACKS, OUT)
+    e2e.network.ping = 0.0
+
+
 def profile(results):
     for kind in (VANILLA, ZOMBIE):
         start_hunt(kind, 300)
@@ -207,6 +254,8 @@ def main():
     jfr_args = GAME / "jfr.args"
     jfr_args.write_text("-XX:StartFlightRecording=settings=profile,maxsize=200m,dumponexit=true,filename=/out/client.jfr\n")
     e2e.client.jvm_args = f"@{jfr_args}"
+    e2e.network.start()
+    e2e.client.host = "127.0.0.1"
     e2e.client.start()
     results = {}
     try:
@@ -215,7 +264,7 @@ def main():
         time.sleep(10)
         print(next(line for line in FRAMES.read_text().splitlines() if line.startswith("gpu,")), flush=True)
         for part in parts:
-            {"fps": fps, "ticks": ticks, "players": players, "profile": profile, "stress": stress, "terrain": terrain}[part](results)
+            {"attacks": attacks, "vanilla_attacks": vanilla_attacks, "fps": fps, "ticks": ticks, "players": players, "profile": profile, "stress": stress, "terrain": terrain}[part](results)
     finally:
         e2e.client.stop()
         (OUT / "bench.json").write_text(json.dumps(results, indent=2))

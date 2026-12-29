@@ -34,6 +34,7 @@ services:
       ARENA_Y: ${ARENA_Y:-}
       GPU: ${GPU:-}
       MAX_FPS: ${MAX_FPS:-}
+      PINGS: ${PINGS:-0,100,200}
       SDL_VIDEODRIVER: x11
       ALSOFT_DRIVERS: "null"
     devices:
