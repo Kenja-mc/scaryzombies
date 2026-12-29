@@ -147,15 +147,18 @@ public final class ScaryZombieTests {
     @GameTest(template = ARENA, batch = "walkaway", timeoutTicks = 400)
     public static void walkingAwayDoesNotSaveThePlayer(GameTestHelper helper) {
         ServerPlayer player = player(helper, 5, MIDDLE);
-        zombie(helper, 2, MIDDLE);
+        zombie(helper, 5, MIDDLE + 8);
         double walkingSpeed = 4.317 / 20;
+        int ticksPerPacket = 3;
         helper.onEachTick(() -> {
             if (player.getLastHurtByMob() instanceof ScaryZombie) {
                 report("walking player hit after %.0f ticks", helper.getTick());
                 succeed(helper, player);
                 return;
             }
-            // Walks in a wide circle, as the arena is too short for a straight line.
+            if (helper.getTick() % ticksPerPacket != 0) {
+                return;
+            }
             double angle = helper.getTick() * walkingSpeed / 12;
             Vec3 next = helper.absoluteVec(new Vec3(17.5 - 12 * Math.cos(angle), GROUND, MIDDLE + 0.5 - 12 * Math.sin(angle)));
             player.setKnownMovement(next.subtract(player.position()));

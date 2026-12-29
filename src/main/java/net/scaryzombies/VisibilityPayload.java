@@ -29,7 +29,7 @@ public record VisibilityPayload(int percent) implements CustomPacketPayload {
             return;
         }
         double most = Math.max(ScaryZombiesConfig.SPRINTING.get(), ScaryZombiesConfig.STANDING.get());
-        int percent = most == 0.0 ? 0 : (int) Math.round(Math.min(1.0, Senses.visibility(null, player) / most) * 100.0);
+        int percent = most == 0.0 ? 0 : (int) Math.round(Math.min(1.0, Senses.visibility(player, player) / most) * 100.0);
         Integer last = LAST_SENT.put(player, percent);
         if (last == null || last != percent) {
             PacketDistributor.sendToPlayer(player, new VisibilityPayload(percent));

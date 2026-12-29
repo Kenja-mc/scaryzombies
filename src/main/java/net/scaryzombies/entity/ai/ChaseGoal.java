@@ -17,6 +17,7 @@ public class ChaseGoal extends ZombieAttackGoal {
     private static final double TOUCHING = 1.0;
 
     private final double speed;
+    private boolean runningStraight;
 
     public ChaseGoal(ScaryZombie zombie, double speed) {
         super(zombie, speed, true);
@@ -27,9 +28,16 @@ public class ChaseGoal extends ZombieAttackGoal {
     public void tick() {
         super.tick();
         LivingEntity target = mob.getTarget();
-        if (target != null && canRunStraightAt(target)) {
+        if (target == null) {
+            return;
+        }
+        if (canRunStraightAt(target)) {
+            runningStraight = true;
             mob.getNavigation().stop();
             mob.getMoveControl().setWantedPosition(target.getX(), target.getY(), target.getZ(), speed);
+        } else if (runningStraight) {
+            runningStraight = false;
+            mob.getNavigation().moveTo(target, speed);
         }
     }
 
