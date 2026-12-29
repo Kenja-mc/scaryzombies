@@ -8,11 +8,12 @@ Made for multiplayer: the server decides everything, and in our benchmark 1000 z
 
 ## What the zombies do
 
-- **See:** sprinting makes you visible from much farther away. Sneaking, crawling, standing still, night, rain and a worn zombie head hide you. Glass does not.
+- **See:** sprinting makes you visible from much farther away. Sneaking, crawling, standing still, night, rain and a worn zombie head hide you. Glass does not, and at night neither does standing in torchlight.
 - **Hear:** sprinting, jumping, fighting, digging, doors, snowballs and explosions draw them in. Walking and sneaking are silent. Wool stops noise, and so do wool and carpet under your feet, like with a warden.
 - **Smell:** very close zombies find you through walls.
 - **Search:** if you break line of sight, they run to where they last saw you, search the area, then give up.
 - **Call:** a zombie that spots you alerts the ones around it.
+- **Switch:** a zombie turns to another player who is much closer.
 - **Roam:** idle zombies gather and wander as a group.
 - **Chase:** they are slightly slower than a sprinting player, and they swim.
 - **Arrows** slow them for 3 seconds, but the horde comes to where you shot from.
@@ -69,6 +70,8 @@ Nothing opens on your screen, and `compose.yaml` caps memory and CPU. Set these 
 
 | Part | Measures |
 |---|---|
+| `attacks` | Warning before a hit, and the gap you see when it lands, for a player who stands, dodges or runs. `PINGS=0,100,200` sets the simulated pings |
+| `vanilla_attacks` | The same with vanilla zombies |
 | `fps` | Frame times with standing crowds |
 | `ticks` | Tick times with idle and hunting crowds |
 | `players` | Tick times of a busy server with up to 40 simulated players |

@@ -2,6 +2,7 @@ package net.scaryzombies.entity.ai;
 
 import java.util.EnumSet;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
@@ -12,6 +13,8 @@ import org.jetbrains.annotations.Nullable;
 
 public class HuntPlayerGoal extends Goal {
     private static final int SCAN_INTERVAL = 5;
+    private static final int SWITCH_INTERVAL = 20;
+    private static final double MUCH_CLOSER = 0.6;
 
     private final ScaryZombie zombie;
     @Nullable
@@ -36,7 +39,7 @@ public class HuntPlayerGoal extends Goal {
     @Nullable
     private Player findNearestPrey() {
         Player nearest = null;
-        double nearestDistance = Double.MAX_VALUE;
+        double nearestDistance = Mth.square(Senses.farthestNoticeable(zombie));
         for (Player player : zombie.level().players()) {
             double distance = zombie.distanceToSqr(player);
             if (distance < nearestDistance && zombie.canAttack(player) && Senses.notices(zombie, player)) {
@@ -77,6 +80,20 @@ public class HuntPlayerGoal extends Goal {
             zombie.investigate(lastSeen);
         }
         prey = null;
+    }
+
+    @Override
+    public void tick() {
+        if ((zombie.tickCount + zombie.getId()) % SWITCH_INTERVAL != 0) {
+            return;
+        }
+        Player nearest = findNearestPrey();
+        if (nearest != null && nearest != prey && (unseenTicks > 0 || zombie.distanceTo(nearest) < zombie.distanceTo(prey) * MUCH_CLOSER)) {
+            prey = nearest;
+            lastSeen = nearest.position();
+            unseenTicks = 0;
+            zombie.setTarget(nearest);
+        }
     }
 
     private boolean isHuntable(Player player) {

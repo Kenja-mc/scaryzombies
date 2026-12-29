@@ -30,7 +30,7 @@ public final class ScaryZombiesConfig {
     public static final DoubleValue STANDING = multiplier("standing", 1.0, "Player is standing or walking.");
     public static final DoubleValue SPRINTING = multiplier("sprinting", 2.0, "Player is sprinting, on land or in water.");
     public static final DoubleValue MOTIONLESS = multiplier("motionless", 0.6, "Player is not moving.");
-    public static final DoubleValue NIGHT = multiplier("night", 0.85, "It is night.");
+    public static final DoubleValue NIGHT = multiplier("night", 0.85, "It is night, and the player is not standing in torchlight.");
     public static final DoubleValue RAIN = multiplier("rain", 0.75, "Rain is falling on the player.");
     public static final DoubleValue ZOMBIE_HEAD = multiplier("zombieHead", 0.5, "Player is wearing a zombie head.");
 

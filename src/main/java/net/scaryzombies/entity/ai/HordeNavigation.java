@@ -26,6 +26,16 @@ public class HordeNavigation extends GroundPathNavigation {
         return postponed;
     }
 
+    @Override
+    public void recomputePath() {
+        Path current = path;
+        super.recomputePath();
+        if (current != null && postponed && path == null) {
+            path = current;
+            hasDelayedRecomputation = true;
+        }
+    }
+
     @Nullable
     @Override
     protected Path createPath(Set<BlockPos> targets, int regionOffset, boolean offsetUpward, int accuracy, float followRange) {

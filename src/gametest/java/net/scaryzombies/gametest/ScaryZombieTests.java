@@ -35,6 +35,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.biome.MobSpawnSettings;
 import net.minecraft.world.level.block.Block;
@@ -78,6 +79,8 @@ public final class ScaryZombieTests {
             new Test("rain_hides_players_in_the_open_but_not_under_a_roof", ScaryZombieTests::rainHidesPlayersInTheOpenButNotUnderARoof, 400, true),
             new Test("config_sets_strength_of_new_zombies_only", ScaryZombieTests::configSetsStrengthOfNewZombiesOnly, 100),
             new Test("zombie_hunts_the_visible_player_and_not_the_nearer_hidden_one", ScaryZombieTests::zombieHuntsTheVisiblePlayerAndNotTheNearerHiddenOne, 200),
+            new Test("zombie_turns_to_a_player_who_is_much_closer", ScaryZombieTests::zombieTurnsToAPlayerWhoIsMuchCloser, 200),
+            new Test("torchlight_gives_players_away_at_night", ScaryZombieTests::torchlightGivesPlayersAwayAtNight, 200),
             new Test("spotting_a_player_calls_the_horde", ScaryZombieTests::spottingAPlayerCallsTheHorde, 300),
             new Test("zombie_knocked_into_the_air_still_follows_its_lead", ScaryZombieTests::zombieKnockedIntoTheAirStillFollowsItsLead, 200),
             new Test("arrow_slows_and_draws_the_horde_without_revealing_the_shooter", ScaryZombieTests::arrowSlowsAndDrawsTheHordeWithoutRevealingTheShooter, 100),
@@ -459,6 +462,34 @@ public final class ScaryZombieTests {
                 succeed(helper, visible);
             }
         });
+    }
+
+    private static void zombieTurnsToAPlayerWhoIsMuchCloser(GameTestHelper helper) {
+        ServerPlayer first = player(helper, 4, MIDDLE);
+        walk(first);
+        ScaryZombie zombie = zombie(helper, 30, MIDDLE);
+        ServerPlayer[] second = new ServerPlayer[1];
+        helper.onEachTick(() -> {
+            if (second[0] == null && zombie.getTarget() == first) {
+                second[0] = player(helper, 24, MIDDLE + 6);
+            } else if (second[0] != null && zombie.getTarget() == second[0]) {
+                helper.getLevel().getServer().getPlayerList().remove(first);
+                succeed(helper, second[0]);
+            }
+        });
+    }
+
+    private static void torchlightGivesPlayersAwayAtNight(GameTestHelper helper) {
+        ServerPlayer player = player(helper, 4, MIDDLE);
+        helper.setTime(18000);
+        walk(player);
+        ScaryZombie zombie = statue(helper, 36, MIDDLE);
+        GameTestSequence night = helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(helper.getLevel().isDarkOutside(), "It is not dark"));
+        Looks looks = new Looks(helper, zombie, player, night).check(false, "in the dark at 32 blocks", () -> { });
+        night.thenExecute(() -> helper.setBlock(4, GROUND, MIDDLE + 1, Blocks.TORCH))
+                .thenWaitUntil(() -> helper.assertTrue(helper.getLevel().getBrightness(LightLayer.BLOCK, player.blockPosition()) > 10, "The torch gives no light"));
+        looks.check(true, "next to a torch at 32 blocks", () -> { }).succeed();
     }
 
     private static void spottingAPlayerCallsTheHorde(GameTestHelper helper) {

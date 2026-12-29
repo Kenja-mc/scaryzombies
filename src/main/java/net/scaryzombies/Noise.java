@@ -21,6 +21,8 @@ import net.scaryzombies.entity.ScaryZombie;
 import org.jetbrains.annotations.Nullable;
 
 public final class Noise {
+    private static final double SAME_PLACE = 3.0;
+
     public static final DataMapType<GameEvent, Integer> LOUDNESS =
             DataMapType.builder(ScaryZombiesMod.id("loudness"), Registries.GAME_EVENT, Codec.intRange(0, 128)).build();
 
@@ -47,9 +49,14 @@ public final class Noise {
     public static void alert(ServerLevel level, Vec3 center, double range, Vec3 destination) {
         AABB area = AABB.ofSize(center, range * 2.0, range * 2.0, range * 2.0);
         for (ScaryZombie zombie : level.getEntitiesOfClass(ScaryZombie.class, area,
-                zombie -> zombie.getTarget() == null && zombie.distanceToSqr(center) <= range * range && !isBehindWool(zombie, center))) {
+                zombie -> zombie.getTarget() == null && zombie.distanceToSqr(center) <= range * range
+                        && !isAlreadyGoingTo(zombie, destination) && !isBehindWool(zombie, center))) {
             zombie.investigate(destination);
         }
+    }
+
+    private static boolean isAlreadyGoingTo(ScaryZombie zombie, Vec3 destination) {
+        return zombie.getLead() != null && zombie.getLead().closerThan(destination, SAME_PLACE);
     }
 
     private static boolean isOnWool(VanillaGameEvent event) {
