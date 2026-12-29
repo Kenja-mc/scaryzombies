@@ -561,8 +561,10 @@ def attack_is_telegraphed():
     zombie(1.45)
     place(x=1.0, z=3.2, yaw=180, pitch=10)
     film_attack("attack-side")
-    time.sleep(6)
-    assert float(data("@e[tag=v,limit=1]", "Health").rstrip("f")) < 20, "the villager was never hit"
+    deadline = time.time() + 6
+    while data("@e[tag=v,limit=1]", "Health") == "20.0f" and time.time() < deadline:
+        time.sleep(0.1)
+    assert data("@e[tag=v,limit=1]", "Health") != "20.0f", "the villager was never hit"
 
 
 @scenario
