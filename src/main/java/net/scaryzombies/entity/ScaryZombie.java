@@ -9,8 +9,10 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -28,6 +30,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.pathfinder.PathType;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.scaryzombies.Noise;
 import net.scaryzombies.ScaryZombiesConfig;
@@ -36,9 +39,11 @@ import net.scaryzombies.entity.ai.HordeNavigation;
 import net.scaryzombies.entity.ai.HordeWanderGoal;
 import net.scaryzombies.entity.ai.HuntPlayerGoal;
 import net.scaryzombies.entity.ai.InvestigateGoal;
+import net.scaryzombies.entity.ai.Lag;
 import org.jetbrains.annotations.Nullable;
 
 public class ScaryZombie extends Zombie {
+    public static final float STRIKE_AT = 2.0F / 3.0F;
     private static final int ARROW_SLOWNESS_TICKS = 60;
 
     @Nullable
@@ -78,6 +83,37 @@ public class ScaryZombie extends Zombie {
     @Override
     protected PathNavigation createNavigation(Level level) {
         return new HordeNavigation(this, level);
+    }
+
+    @Override
+    public boolean isWithinMeleeAttackRange(LivingEntity target) {
+        Vec3 movement = Lag.unseenMovement(this, target);
+        double reach = ScaryZombiesConfig.REACH.get();
+        return isInReach(getBoundingBox(), target.getBoundingBox().move(movement), movement.equals(Vec3.ZERO) ? reach / 2.0 : reach);
+    }
+
+    public static boolean isInReach(AABB body, AABB other, double reach) {
+        double x = Math.max(0.0, Math.max(body.minX - other.maxX, other.minX - body.maxX));
+        double z = Math.max(0.0, Math.max(body.minZ - other.maxZ, other.minZ - body.maxZ));
+        return x * x + z * z <= reach * reach && body.minY < other.maxY && other.minY < body.maxY;
+    }
+
+    @Override
+    public void push(Entity other) {
+        if (!isRunningAfter(other)) {
+            super.push(other);
+        }
+    }
+
+    @Override
+    protected void doPush(Entity other) {
+        if (!isRunningAfter(other)) {
+            super.doPush(other);
+        }
+    }
+
+    private boolean isRunningAfter(Entity other) {
+        return other == getTarget() && !Lag.unseenMovement(this, getTarget()).equals(Vec3.ZERO);
     }
 
     public boolean isPathPostponed() {

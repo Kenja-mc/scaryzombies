@@ -41,6 +41,7 @@ import net.minecraft.world.level.biome.MobSpawnSettings;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
@@ -60,6 +61,7 @@ public final class ScaryZombieTests {
     private static final String ARENA = "arena";
     private static final int MIDDLE = 16;
     private static final int GROUND = 1;
+    private static final int SPAWN_PROTECTION = 60;
     private static final List<Test> TESTS = List.of(
             new Test("sprinting_is_seen_from_farther_than_walking_and_sneaking", ScaryZombieTests::sprintingIsSeenFromFartherThanWalkingAndSneaking, 100),
             new Test("walls_block_sight_but_glass_and_smell_get_through", ScaryZombieTests::wallsBlockSightButGlassAndSmellGetThrough, 100),
@@ -67,6 +69,9 @@ public final class ScaryZombieTests {
             new Test("riding_zombies_steer_their_mount_to_a_noise", ScaryZombieTests::ridingZombiesSteerTheirMountToANoise, 200),
             new Test("chase_is_faster_than_vanilla_and_slower_than_sprinting", ScaryZombieTests::chaseIsFasterThanVanillaAndSlowerThanSprinting, 200),
             new Test("zombie_reaches_and_hurts_the_player", ScaryZombieTests::zombieReachesAndHurtsThePlayer, 200),
+            new Test("a_hit_lands_only_after_the_windup", ScaryZombieTests::aHitLandsOnlyAfterTheWindup, 200),
+            new Test("stepping_away_during_the_windup_dodges_the_hit", ScaryZombieTests::steppingAwayDuringTheWindupDodgesTheHit, 200),
+            new Test("a_thin_wall_stops_a_hit", ScaryZombieTests::aThinWallStopsAHit, 200),
             new Test("walking_away_does_not_save_the_player", ScaryZombieTests::walkingAwayDoesNotSaveThePlayer, 300),
             new Test("close_zombie_goes_around_lava_instead_of_through_it", ScaryZombieTests::closeZombieGoesAroundLavaInsteadOfThroughIt, 200),
             new Test("zombie_swims_after_the_player", ScaryZombieTests::zombieSwimsAfterThePlayer, 400),
@@ -200,6 +205,59 @@ public final class ScaryZombieTests {
                 succeed(helper, player);
             }
         });
+    }
+
+    private static void aHitLandsOnlyAfterTheWindup(GameTestHelper helper) {
+        ServerPlayer player = player(helper, 4, MIDDLE);
+        walk(player);
+        ScaryZombie zombie = zombie(helper, 26, MIDDLE);
+        long[] swungAt = {-1};
+        boolean[] swinging = {false};
+        helper.onEachTick(() -> {
+            if (!swinging[0] && zombie.isSwinging()) {
+                swungAt[0] = helper.getTick();
+            }
+            swinging[0] = zombie.isSwinging();
+            if (player.getLastHurtByMob() == zombie) {
+                long warning = helper.getTick() - swungAt[0];
+                report("warning before a hit: %.0f ticks", warning);
+                helper.assertTrue(swungAt[0] >= 0 && warning >= ScaryZombiesConfig.WINDUP_TICKS.get(), "Hit after a warning of " + warning + " ticks");
+                succeed(helper, player);
+            }
+        });
+    }
+
+    private static void steppingAwayDuringTheWindupDodgesTheHit(GameTestHelper helper) {
+        ServerPlayer player = player(helper, 6, MIDDLE);
+        ScaryZombie zombie = zombie(helper, 26, MIDDLE);
+        duringWindup(helper, zombie, 7, () -> player.setPos(player.position().add(-0.9, 0, 0)), () -> {
+            helper.assertTrue(player.getLastHurtByMob() == null, "Hit a player who stepped away");
+            succeed(helper, player);
+        });
+    }
+
+    private static void aThinWallStopsAHit(GameTestHelper helper) {
+        ServerPlayer player = player(helper, 6, MIDDLE);
+        ScaryZombie zombie = zombie(helper, 26, MIDDLE);
+        duringWindup(helper, zombie, 7, () -> {
+            player.setPos(helper.absoluteVec(new Vec3(6.1, GROUND, MIDDLE + 0.5)));
+            zombie.setPos(helper.absoluteVec(new Vec3(6.9, GROUND, MIDDLE + 0.5)));
+            for (int y = GROUND; y < GROUND + 3; y++) {
+                helper.setBlock(new BlockPos(6, y, MIDDLE), Blocks.GLASS_PANE.defaultBlockState()
+                        .setValue(BlockStateProperties.NORTH, true).setValue(BlockStateProperties.SOUTH, true));
+            }
+        }, () -> {
+            helper.assertTrue(player.getLastHurtByMob() == null, "Hit a player through a wall");
+            succeed(helper, player);
+        });
+    }
+
+    private static void duringWindup(GameTestHelper helper, ScaryZombie zombie, int delay, Runnable reaction, Runnable afterStrike) {
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(zombie.isSwinging(), "Zombie did not attack"))
+                .thenExecute(() -> helper.assertTrue(helper.getTick() > SPAWN_PROTECTION, "The player cannot be hurt yet"))
+                .thenExecuteAfter(delay, reaction)
+                .thenExecuteAfter(ScaryZombiesConfig.WINDUP_TICKS.get() + 2 - delay, afterStrike);
     }
 
     private static void walkingAwayDoesNotSaveThePlayer(GameTestHelper helper) {

@@ -535,6 +535,35 @@ def sword_fights_compared_with_vanilla():
         assert single, f"one {kind} beat an iron sword"
 
 
+def film_attack(name, frames=30):
+    time.sleep(3)
+    cmd("tick step 21")
+    time.sleep(1.5)
+    for frame in range(frames):
+        cmd("tick step 1")
+        time.sleep(0.25)
+        screenshot(f"{name}-{frame:02}")
+    cmd("tick unfreeze")
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(OUT / f"{name}-%02d.png"), "-vf", "scale=512:-1,tile=6x5", "-frames:v", "1",
+                    str(OUT / f"{name}.png")])
+    for frame in range(frames):
+        (OUT / f"{name}-{frame:02}.png").unlink()
+
+
+@scenario
+def attack_is_telegraphed():
+    time.sleep(5)
+    cmd(f"effect give {PLAYER} resistance 60 4 true", "tick freeze")
+    zombie(1.45)
+    film_attack("attack-victim")
+    reset()
+    cmd(f"gamemode creative {PLAYER}", "tick freeze", f"summon villager 0.5 {GROUND} 0.5 {{NoAI:1b,Tags:[\"v\"]}}")
+    zombie(1.45)
+    place(x=1.0, z=3.2, yaw=180, pitch=10)
+    film_attack("attack-side")
+    assert float(data("@e[tag=v,limit=1]", "Health").rstrip("f")) < 20, "the villager was never hit"
+
+
 @scenario
 def death_and_respawn():
     assert health() == 20

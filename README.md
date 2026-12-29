@@ -13,10 +13,13 @@ Made for multiplayer: the server decides everything, and in our benchmark 1000 z
 - **Smell:** very close zombies find you through walls.
 - **Search:** if you break line of sight, they run to where they last saw you, search the area, then give up.
 - **Call:** a zombie that spots you alerts the ones around it.
+- **Hit:** they raise their arms for a good half second, then slam them down. The hit only lands if you are still within reach of the arms, so stepping back, sideways or behind a door saves you. Walking on as if nothing happened does not.
 - **Switch:** a zombie turns to another player who is much closer.
 - **Roam:** idle zombies gather and wander as a group.
 - **Chase:** they are slightly slower than a sprinting player, and they swim.
 - **Arrows** slow them for 3 seconds, but the horde comes to where you shot from.
+
+Hits are fair with a bad connection too: the server waits for your ping and judges you by what you saw on your own screen.
 
 The bar with the eye in the bottom left corner shows how visible you are. A full bar is a sprint in daylight.
 
@@ -26,7 +29,7 @@ They ignore fire and sunlight, but not lava. They replace vanilla zombies in nat
 
 | To change | Edit |
 |---|---|
-| Health, damage, sight, smell, memory, horde and speed | `config/scaryzombies-local.toml`, or Mods > ScaryZombies > Config in game |
+| Health, damage, attack windup and reach, sight, smell, memory, horde and speed | `config/scaryzombies-local.toml`, or Mods > ScaryZombies > Config in game |
 | Hide the visibility bar | `config/scaryzombies-client.toml`, or the same screen in game |
 | How far each noise carries | Data map [`scaryzombies:loudness`](src/main/resources/data/scaryzombies/data_maps/game_event/loudness.json), from a datapack |
 | Natural spawns | Biome modifier [`scaryzombies:replace_zombies`](src/main/resources/data/scaryzombies/neoforge/biome_modifier/replace_zombies.json). Override it with `{"type": "neoforge:none"}` to keep vanilla zombies |

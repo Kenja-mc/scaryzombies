@@ -42,7 +42,8 @@ public final class ScaryZombiesMod {
                     .eyeHeight(1.74F)
                     .passengerAttachments(2.0125F)
                     .ridingOffset(-0.7F)
-                    .clientTrackingRange(8));
+                    .clientTrackingRange(8)
+                    .updateInterval(2));
 
     public static final DeferredItem<SpawnEggItem> SPAWN_EGG = ITEMS.registerItem("scary_zombie_spawn_egg",
             SpawnEggItem::new, properties -> properties.spawns(SCARY_ZOMBIE.get()));

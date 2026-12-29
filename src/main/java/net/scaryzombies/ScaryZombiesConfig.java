@@ -19,6 +19,20 @@ public final class ScaryZombiesConfig {
             .defineInRange("damage", 3.0, 0.0, 2048.0);
 
     static {
+        BUILDER.pop().comment("How zombies hit. They raise their arms first, and the hit only lands if you are still in reach when the arms come down.").push("attack");
+    }
+
+    public static final IntValue WINDUP_TICKS = BUILDER
+            .comment("How long a zombie raises its arms before it hits. 20 ticks are one second. Read when a zombie loads.")
+            .defineInRange("windupTicks", 12, 0, 60);
+    public static final DoubleValue REACH = BUILDER
+            .comment("How far a hit reaches, in blocks from the zombie's body to yours. The default matches the arms you see. Against a player who stands still, a zombie comes to half of this before it attacks.")
+            .defineInRange("reach", 0.7, 0.0, 4.0);
+    public static final IntValue MAX_LAG_TICKS = BUILDER
+            .comment("Zombies account for the ping of a player, so you are judged by what you saw. This is the most they account for. 0 turns it off.")
+            .defineInRange("maxLagTicks", 6, 0, 20);
+
+    static {
         BUILDER.pop().comment("How far zombies see a player: sightRange, times the posture value, times every other value that applies.").push("sight");
     }
 
